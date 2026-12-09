@@ -7,14 +7,14 @@ Live map of DOT / CVSE check locations across Alberta — https://dotlocations.p
   A new report within 500 m, or a "Still there" tap, restarts the clock — including on grey pins.
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
   Google My Maps / Google Earth.
-- **Facebook ingestion**: a Vercel Workflow opens public groups hourly with Playwright (headless Chromium), prefilters
+- **Facebook ingestion**: a Vercel Workflow reads public groups hourly through the ScrapeCreators API, prefilters
   posts, parses new ones with Claude Haiku through Vercel AI Gateway, geocodes them inside Alberta and
   merges them into the same pins.
 
 ## Stack
 
 Next.js 16 (Cache Components + PPR) · TypeScript · Tailwind · Neon Postgres · Clerk (optional sign-in) ·
-Vercel Workflows · Playwright · Vercel AI Gateway · Leaflet + OpenStreetMap.
+Vercel Workflows · ScrapeCreators · Vercel AI Gateway · Leaflet + OpenStreetMap.
 
 ## Environment variables
 
@@ -22,8 +22,7 @@ Vercel Workflows · Playwright · Vercel AI Gateway · Leaflet + OpenStreetMap.
 | --- | --- | --- |
 | `DATABASE_URL` | Neon project `dotlocations` | everything |
 | `CRON_SECRET` | random; set in Vercel | `/api/cron/poll` |
-| `FACEBOOK_COOKIES` | optional; JSON cookie export from a logged-in browser | private groups / getting past the login wall (uses that account) |
-| `CHROMIUM_PATH` | optional, local dev only | a local Chrome/Chromium for Playwright; Vercel uses `@sparticuz/chromium` |
+| `SCRAPECREATORS_API_KEY` | scrapecreators.com account | Facebook ingestion (polls are skipped until set; ~1 credit per 3 posts read) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk app (no organizations) | sign-in / profile stats (off until set) |
 | `RATE_LIMIT_SALT` | optional random string | hashing IPs for rate limits (falls back to `CRON_SECRET`) |
 

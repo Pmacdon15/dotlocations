@@ -1,6 +1,6 @@
 import { sleep } from "workflow";
 import { SOURCES, type Source } from "@/lib/ingest/sources";
-import type { GroupPost } from "@/lib/ingest/facebook-playwright";
+import type { GroupPost } from "@/lib/ingest/scrapecreators";
 
 /**
  * Polls every source about once an hour, `polls` times. The daily cron (works
@@ -27,13 +27,13 @@ export async function pollSourcesForADay(polls = 24) {
 
 async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
   "use step";
-  const { scrapeGroupPosts } = await import("@/lib/ingest/facebook-playwright");
+  const { fetchGroupPosts } = await import("@/lib/ingest/scrapecreators");
   const { sql } = await import("@/lib/db");
   const db = sql();
 
-  const posts = await scrapeGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
+  const posts = await fetchGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
   if (posts.length === 0) {
-    console.warn(`[poll] ${source.id}: no posts found (login wall or markup change?)`);
+    console.warn(`[poll] ${source.id}: ScrapeCreators returned no posts`);
     return [];
   }
 
