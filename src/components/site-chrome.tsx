@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { AuthControls } from "@/components/auth-controls";
+import { authEnabled } from "@/lib/auth-config";
+
+export function SiteHeader() {
+  return (
+    <header className="border-b border-slate-200 bg-slate-900 text-white">
+      <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
+        <Link href="/" className="font-semibold tracking-tight">
+          Alberta DOT Locations
+        </Link>
+        <nav className="ml-auto flex items-center gap-4 text-sm">
+          <Link href="/" className="hover:underline">
+            Map
+          </Link>
+          <Link href="/profile" className="hover:underline">
+            Profile
+          </Link>
+          {authEnabled ? <AuthControls /> : null}
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-slate-200 bg-white text-xs text-slate-500">
+      <div className="mx-auto flex max-w-5xl flex-wrap gap-x-4 gap-y-1 px-4 py-4">
+        <span>Reports are anonymous. Not affiliated with Alberta Transportation or CVSE.</span>
+        <Link href="/terms" className="hover:underline">
+          Terms of Service
+        </Link>
+        <Link href="/privacy" className="hover:underline">
+          Privacy Policy
+        </Link>
+      </div>
+    </footer>
+  );
+}
