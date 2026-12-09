@@ -16,8 +16,9 @@ export async function GET(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!process.env.SCRAPECREATORS_API_KEY) {
-    return Response.json({ skipped: "SCRAPECREATORS_API_KEY is not set" });
+  const missing = ["SCRAPECREATORS_API_KEY", "ANTHROPIC_API_KEY"].filter((k) => !process.env[k]);
+  if (missing.length) {
+    return Response.json({ skipped: `${missing.join(" and ")} not set` });
   }
   const polls = pollCount(new URL(request.url).searchParams.get("polls"), new Date());
   const run = await start(pollSourcesForADay, [polls]);

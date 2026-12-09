@@ -14,10 +14,24 @@ export async function pollSourcesForADay(polls = 24) {
   const summary: Record<string, number> = {};
   for (let i = 0; i < polls; i++) {
     for (const source of SOURCES.filter((s) => s.enabled)) {
-      const posts = await fetchUnseenPosts(source);
+      // A failing source or post (after its step retries) is logged and
+      // skipped, so it can't end the run. Unrecorded posts are tried again
+      // on the next poll.
+      let posts: GroupPost[] = [];
+      try {
+        posts = await fetchUnseenPosts(source);
+      } catch (err) {
+        console.error(`[poll] ${source.id}: fetching posts failed`, err);
+        summary.fetch_failed = (summary.fetch_failed ?? 0) + 1;
+      }
       for (const post of posts) {
-        const outcome = await processPost(source.id, post);
-        summary[outcome] = (summary[outcome] ?? 0) + 1;
+        try {
+          const outcome = await processPost(source.id, post);
+          summary[outcome] = (summary[outcome] ?? 0) + 1;
+        } catch (err) {
+          console.error(`[poll] ${source.id}: post ${post.id} failed`, err);
+          summary.failed = (summary.failed ?? 0) + 1;
+        }
       }
     }
     if (i < polls - 1) await sleep("1h");
