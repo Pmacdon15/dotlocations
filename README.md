@@ -2,7 +2,8 @@
 
 Live map of DOT / CVSE check locations across Alberta — https://dotlocations.patmac.ca
 
-- **Anyone can report**, signed in or not. Reports are anonymous.
+- **Anyone can report**, signed in or not. Reports are anonymous. "Report a sighting near me" drops a
+  draggable pin at your location; location sharing is optional — you can always tap the map instead.
 - **Lifecycle** (from `last_confirmed_at`): red for 0–4 h, grey "unconfirmed" for 4–12 h, gone after 12 h.
   A new report within 500 m, or a "Still there" tap, restarts the clock — including on grey pins.
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
@@ -14,7 +15,7 @@ Live map of DOT / CVSE check locations across Alberta — https://dotlocations.p
 ## Stack
 
 Next.js 16 (Cache Components + PPR) · TypeScript · Tailwind · Neon Postgres · Clerk (optional sign-in) ·
-Vercel Workflows · ScrapeCreators · Claude API · Leaflet + OpenStreetMap.
+Vercel Workflows · ScrapeCreators · Claude API · Google Maps JavaScript API.
 
 ## Environment variables
 
@@ -25,6 +26,8 @@ Vercel Workflows · ScrapeCreators · Claude API · Leaflet + OpenStreetMap.
 | `ANTHROPIC_API_KEY` | Claude Console (platform.claude.com) | parsing Facebook posts (polls are skipped until set) |
 | `SCRAPECREATORS_API_KEY` | scrapecreators.com account | Facebook ingestion (polls are skipped until set; ~1 credit per 3 posts read) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk app (no organizations) | sign-in / profile stats (off until set) |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud console — enable **Maps JavaScript API**; restrict the key to your domains (HTTP referrers) | the map (without it, only "report at my location" works) |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Google Cloud console → Map Management (JavaScript, vector) | draggable / custom markers in production (falls back to `DEMO_MAP_ID`) |
 | `RATE_LIMIT_SALT` | optional random string | hashing IPs for rate limits (falls back to `CRON_SECRET`) |
 
 Locally, run `vercel env pull` to get one.

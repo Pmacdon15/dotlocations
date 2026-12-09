@@ -21,6 +21,9 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   const now = useNow();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [focusKey, setFocusKey] = useState(0);
+  const [locating, setLocating] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -34,24 +37,35 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
       setResult(res);
       if (res.ok) {
         setDraft(null);
+        setHint(null);
         router.refresh();
       }
     });
   }
 
-  function useMyLocation() {
-    if (!navigator.geolocation) {
-      setResult({ ok: false, error: "Your browser can't share its location." });
-      return;
-    }
+  /**
+   * Starts a report: drops a draggable pin at the user's location when they share it.
+   * Location is optional — without it they just tap the map.
+   */
+  function startReport() {
+    setResult(null);
+    const fallback = (why: string) => {
+      setLocating(false);
+      setHint(`${why} No problem — tap the map where you saw it, then drag the pin to the exact spot.`);
+    };
+    if (!navigator.geolocation) return fallback("Your browser can't share its location.");
+    setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        setLocating(false);
         const spot = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        if (isInAlberta(spot.lat, spot.lng)) setDraft(spot);
-        else setResult({ ok: false, error: "You don't seem to be in Alberta right now." });
+        if (!isInAlberta(spot.lat, spot.lng)) return fallback("You don't seem to be in Alberta right now.");
+        setDraft(spot);
+        setFocusKey((k) => k + 1);
+        setHint("Pin dropped at your location. Drag it to exactly where you saw them, or tap the map to move it.");
       },
-      () => setResult({ ok: false, error: "Couldn't get your location." }),
-      { enableHighAccuracy: true, timeout: 10_000 },
+      () => fallback("Couldn't get your location."),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
     );
   }
 
@@ -61,10 +75,13 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         sightings={visible}
         now={now}
         draft={draft}
+        focusKey={focusKey}
         onPick={(spot) => {
           setResult(null);
-          if (isInAlberta(spot.lat, spot.lng)) setDraft(spot);
-          else setResult({ ok: false, error: "Pick a spot inside Alberta." });
+          if (isInAlberta(spot.lat, spot.lng)) {
+            setDraft(spot);
+            setHint("Drag the blue pin to fine-tune the spot, then send your report below.");
+          } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
         }}
         onConfirm={(id) => run(() => confirmStillThere(id))}
         pending={pending}
@@ -73,23 +90,35 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={useMyLocation}
-          className="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+          onClick={startReport}
+          disabled={locating}
+          className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
         >
-          Report at my location
+          {locating ? "Finding you…" : "Report a sighting near me"}
         </button>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          or tap anywhere on the map — sharing your location is optional.
+        </span>
         {result ? (
           <p role="status" className={`text-sm ${result.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
             {result.ok ? result.message : result.error}
           </p>
         ) : null}
       </div>
+      {hint && !result ? (
+        <p role="status" className="mt-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100">
+          {hint}
+        </p>
+      ) : null}
 
       {draft ? (
         <ReportForm
           draft={draft}
           pending={pending}
-          onCancel={() => setDraft(null)}
+          onCancel={() => {
+            setDraft(null);
+            setHint(null);
+          }}
           onSubmit={(direction, note) =>
             run(() => reportSighting({ ...draft, direction, note: note || null }))
           }
@@ -180,6 +209,9 @@ function ReportForm({
     >
       <p className="text-sm font-medium">
         Report a sighting at {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}
+      </p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Not quite right? Drag the blue pin on the map or tap a new spot.
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Your report is anonymous. If someone already reported this spot, yours restarts its timer.

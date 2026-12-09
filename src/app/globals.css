@@ -19,8 +19,3 @@
     --foreground: #e2e8f0;
   }
 }
-
-/* Leaflet popups are always light, so keep their text dark in dark mode too. */
-.leaflet-popup-content a {
-  color: #1d4ed8;
-}

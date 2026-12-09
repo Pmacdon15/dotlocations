@@ -4,7 +4,6 @@ import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import { NotLiveBanner, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { authEnabled } from "@/lib/auth-config";
-import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
