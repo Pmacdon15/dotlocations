@@ -13,6 +13,8 @@ export type Sighting = {
   firstReportedAt: string;
   lastConfirmedAt: string;
   confirmationCount: number;
+  /** The newest Facebook post behind this sighting, if it came from one. */
+  postUrl: string | null;
 };
 
 type Row = {
@@ -26,6 +28,7 @@ type Row = {
   first_reported_at: string | Date;
   last_confirmed_at: string | Date;
   confirmation_count: number;
+  post_url: string | null;
 };
 
 export const SIGHTINGS_TAG = "sightings";
@@ -42,11 +45,15 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
   cacheTag(SIGHTINGS_TAG);
 
   const rows = (await sql()`
-    select id, lat, lng, label, road, direction, low_confidence,
-           first_reported_at, last_confirmed_at, confirmation_count
-    from sightings
-    where last_confirmed_at > now() - interval '12 hours'
-    order by last_confirmed_at desc
+    select s.id, s.lat, s.lng, s.label, s.road, s.direction, s.low_confidence,
+           s.first_reported_at, s.last_confirmed_at, s.confirmation_count,
+           (select p.post_url from ingested_posts p
+            where p.sighting_id = s.id and p.post_url is not null
+            order by p.posted_at desc nulls last
+            limit 1) as post_url
+    from sightings s
+    where s.last_confirmed_at > now() - interval '12 hours'
+    order by s.last_confirmed_at desc
     limit 500
   `) as Row[];
 
@@ -61,5 +68,6 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
     firstReportedAt: new Date(r.first_reported_at).toISOString(),
     lastConfirmedAt: new Date(r.last_confirmed_at).toISOString(),
     confirmationCount: Number(r.confirmation_count),
+    postUrl: r.post_url,
   }));
 }

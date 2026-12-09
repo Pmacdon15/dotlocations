@@ -153,6 +153,16 @@ export default function SightingsMap({ sightings, now, draft, focusKey, onPick, 
                 >
                   Open in Google Maps
                 </a>
+                {open.postUrl ? (
+                  <a
+                    className="text-blue-700 underline"
+                    href={open.postUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Original post
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   disabled={pending}
