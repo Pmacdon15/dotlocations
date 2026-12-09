@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { use, useState, useTransition } from "react";
 import { confirmStillThere, reportSighting, type ActionResult } from "@/app/actions";
 import type { Sighting } from "@/dal/sightings";
+import type { Fallible } from "@/lib/fallback";
 import { DIRECTIONS, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
 import { sightingState, timeAgo } from "@/lib/lifecycle";
 import { useNow } from "./use-now";
@@ -16,8 +17,8 @@ const SightingsMap = dynamic(() => import("./sightings-map"), {
 
 export type Draft = { lat: number; lng: number };
 
-export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: Promise<Sighting[]> }) {
-  const all = use(sightingsPromise);
+export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: Promise<Fallible<Sighting[]>> }) {
+  const { data: all, failed: loadFailed } = use(sightingsPromise);
   const now = useNow();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -71,6 +72,12 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
 
   return (
     <div className="mt-4">
+      {loadFailed ? (
+        <p role="alert" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          We couldn&apos;t load current sightings right now. You can still report one, and pins will show up
+          again once the problem is fixed.
+        </p>
+      ) : null}
       <SightingsMap
         sightings={visible}
         now={now}
@@ -127,7 +134,9 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
 
       <h2 className="mt-6 text-lg font-semibold">Current sightings</h2>
       {visible.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Nothing reported in the last 12 hours.</p>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          {loadFailed ? "Sightings are temporarily unavailable." : "Nothing reported in the last 12 hours."}
+        </p>
       ) : (
         <ul className="mt-2 space-y-2">
           {visible.map((s) => (

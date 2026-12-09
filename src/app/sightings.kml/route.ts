@@ -1,11 +1,18 @@
 import { connection } from "next/server";
 import { getVisibleSightings } from "@/dal/sightings";
+import { withFallback } from "@/lib/fallback";
 import { buildKml } from "@/lib/kml";
 
 /** Live KML of current sightings, for Google My Maps / Google Earth. */
 export async function GET() {
   await connection();
-  const sightings = await getVisibleSightings();
+  const { data: sightings, failed } = await withFallback("getVisibleSightings (kml)", [], getVisibleSightings);
+  if (failed) {
+    return new Response("Sightings are temporarily unavailable.", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" },
+    });
+  }
   return new Response(buildKml(sightings, Date.now()), {
     headers: {
       "Content-Type": "application/vnd.google-earth.kml+xml; charset=utf-8",
