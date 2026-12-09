@@ -3,8 +3,9 @@ import { SOURCES, type Source } from "@/lib/ingest/sources";
 import type { GroupPost } from "@/lib/ingest/facebook-playwright";
 
 /**
- * Polls every source about once an hour for a day. A daily cron (works on any
- * Vercel plan) starts one run; posts are deduped by ID, so a short overlap
+ * Polls every source about once an hour, `polls` times. The daily cron (works
+ * on any Vercel plan) starts a 24-poll run; the post-deploy kick starts one
+ * that lasts until the next cron. Posts are deduped by ID, so an overlap
  * between runs costs nothing extra in AI calls.
  */
 export async function pollSourcesForADay(polls = 24) {
@@ -36,20 +37,21 @@ async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
     return [];
   }
 
-  // First run for a source: record what's already there as a baseline instead
-  // of pinning it, since posts without a readable time could be old.
+  // First run for a source: posts with a readable time are processed (the
+  // 12-hour check drops old ones); posts without one could be old, so they
+  // are recorded as a baseline instead of pinned.
   const [{ n }] = (await db`
     select count(*)::int as n from ingested_posts where source_id = ${source.id}
   `) as { n: number }[];
   if (n === 0) {
-    for (const p of posts) {
+    for (const p of posts.filter((p) => !p.postedAt)) {
       await db`
-        insert into ingested_posts (source_id, post_id, posted_at, outcome)
-        values (${source.id}, ${p.id}, ${p.postedAt}, 'baseline')
+        insert into ingested_posts (source_id, post_id, outcome)
+        values (${source.id}, ${p.id}, 'baseline')
         on conflict do nothing
       `;
     }
-    return [];
+    return posts.filter((p) => p.postedAt);
   }
 
   const ids = posts.map((p) => p.id);
