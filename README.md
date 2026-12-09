@@ -8,13 +8,13 @@ Live map of DOT / CVSE check locations across Alberta — https://dotlocations.p
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
   Google My Maps / Google Earth.
 - **Facebook ingestion**: a Vercel Workflow reads public groups hourly through the ScrapeCreators API, prefilters
-  posts, parses new ones with Claude Haiku through Vercel AI Gateway, geocodes them inside Alberta and
+  posts, parses new ones with Claude Haiku 5.5 on the Claude API, geocodes them inside Alberta and
   merges them into the same pins.
 
 ## Stack
 
 Next.js 16 (Cache Components + PPR) · TypeScript · Tailwind · Neon Postgres · Clerk (optional sign-in) ·
-Vercel Workflows · ScrapeCreators · Vercel AI Gateway · Leaflet + OpenStreetMap.
+Vercel Workflows · ScrapeCreators · Claude API · Leaflet + OpenStreetMap.
 
 ## Environment variables
 
@@ -22,11 +22,11 @@ Vercel Workflows · ScrapeCreators · Vercel AI Gateway · Leaflet + OpenStreetM
 | --- | --- | --- |
 | `DATABASE_URL` | Neon project `dotlocations` | everything |
 | `CRON_SECRET` | random; set in Vercel | `/api/cron/poll` |
+| `ANTHROPIC_API_KEY` | Claude Console (platform.claude.com) | parsing Facebook posts (polls are skipped until set) |
 | `SCRAPECREATORS_API_KEY` | scrapecreators.com account | Facebook ingestion (polls are skipped until set; ~1 credit per 3 posts read) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk app (no organizations) | sign-in / profile stats (off until set) |
 | `RATE_LIMIT_SALT` | optional random string | hashing IPs for rate limits (falls back to `CRON_SECRET`) |
 
-No Anthropic key is needed on Vercel: AI Gateway authenticates with the project's OIDC token.
 Locally, run `vercel env pull` to get one.
 
 ## Polling

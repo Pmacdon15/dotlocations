@@ -1,12 +1,12 @@
-import { generateText, Output } from "ai";
+import Anthropic from "@anthropic-ai/sdk";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 
 /**
- * Small-model parse of one Facebook post into structured fields. Runs through
- * Vercel AI Gateway: on Vercel it authenticates with the project's OIDC token,
- * so no Anthropic API key is needed.
+ * Small-model parse of one Facebook post into structured fields, called
+ * directly on the Claude API with ANTHROPIC_API_KEY.
  */
-export const PARSE_MODEL = "anthropic/claude-haiku-5.5";
+export const PARSE_MODEL = "claude-haiku-5-5";
 
 export const parsedPostSchema = z.object({
   is_dot_sighting: z
@@ -30,16 +30,24 @@ export const parsedPostSchema = z.object({
 
 export type ParsedPost = z.infer<typeof parsedPostSchema>;
 
+let client: Anthropic | null = null;
+
 export async function parsePost(text: string): Promise<ParsedPost> {
-  const { output } = await generateText({
+  client ??= new Anthropic(); // reads ANTHROPIC_API_KEY
+  const response = await client.messages.parse({
     model: PARSE_MODEL,
-    output: Output.object({ schema: parsedPostSchema }),
+    max_tokens: 4096,
+    // A short extraction: low effort keeps thinking (and cost) small.
+    output_config: { effort: "low", format: zodOutputFormat(parsedPostSchema) },
     system:
       "You extract Alberta, Canada DOT / CVSE (commercial vehicle enforcement) sighting locations " +
       "from Facebook group posts. Questions, jokes, rants, old news and 'all clear' posts are not " +
       "sightings. Never guess a location that the post does not state. Give confidence below 0.5 " +
       "when the place is vague.",
-    prompt: `Post:\n"""\n${text.slice(0, 2000)}\n"""`,
+    messages: [{ role: "user", content: `Post:\n"""\n${text.slice(0, 2000)}\n"""` }],
   });
-  return output;
+  if (!response.parsed_output) {
+    throw new Error(`Claude returned no parsed output (stop_reason: ${response.stop_reason})`);
+  }
+  return response.parsed_output;
 }
