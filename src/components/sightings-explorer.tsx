@@ -128,6 +128,16 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     {s.confirmationCount === 1 ? "" : "s"}
                     {s.lowConfidence ? " · location approximate" : ""}
                   </p>
+                  {s.postUrl ? (
+                    <a
+                      href={s.postUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+                    >
+                      View original Facebook post
+                    </a>
+                  ) : null}
                 </div>
               </div>
               <div className="mt-3 flex gap-2">

@@ -68,6 +68,22 @@ export function toGroupPost(p: ApiPost): GroupPost | null {
   };
 }
 
+/**
+ * The post's link, only if it is an https link to Facebook: it comes from a
+ * third-party API and ends up in an href on the page.
+ */
+export function safeFacebookUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    const isFacebook = host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.com";
+    return url.protocol === "https:" && isFacebook ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** publishTime is Unix seconds; accept milliseconds too in case that changes. */
 function toIso(t: number | null | undefined): string | null {
   if (typeof t !== "number" || !Number.isFinite(t) || t <= 0) return null;

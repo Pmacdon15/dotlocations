@@ -90,7 +90,9 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
+  const { safeFacebookUrl } = await import("@/lib/ingest/scrapecreators");
   const db = sql();
+  const postUrl = safeFacebookUrl(post.permalink);
 
   // Another run may have handled it already.
   const already = (await db`
@@ -105,12 +107,13 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const postedAt = post.postedAt ? new Date(post.postedAt) : new Date();
   const save = async (outcome: Outcome, parsed: unknown = null, sightingId: string | null = null) => {
     await db`
-      insert into ingested_posts (source_id, post_id, posted_at, outcome, parsed, sighting_id)
+      insert into ingested_posts (source_id, post_id, posted_at, outcome, parsed, sighting_id, post_url)
       values (${sourceId}, ${post.id}, ${postedAt.toISOString()}, ${outcome},
-              ${parsed ? JSON.stringify(parsed) : null}, ${sightingId})
+              ${parsed ? JSON.stringify(parsed) : null}, ${sightingId}, ${postUrl})
       on conflict (source_id, post_id) do update set
         posted_at = excluded.posted_at, outcome = excluded.outcome,
-        parsed = excluded.parsed, sighting_id = excluded.sighting_id
+        parsed = excluded.parsed, sighting_id = excluded.sighting_id,
+        post_url = excluded.post_url
       where ingested_posts.outcome = 'stale'
         and ingested_posts.posted_at > now() - interval '12 hours'
     `;

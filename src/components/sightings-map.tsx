@@ -67,6 +67,11 @@ export default function SightingsMap({ sightings, now, draft, onPick, onConfirm,
                   <a href={googleMapsUrl(s.lat, s.lng)} target="_blank" rel="noopener noreferrer">
                     Open in Google Maps
                   </a>
+                  {s.postUrl ? (
+                    <a href={s.postUrl} target="_blank" rel="noopener noreferrer">
+                      Original post
+                    </a>
+                  ) : null}
                   <button
                     type="button"
                     disabled={pending}
