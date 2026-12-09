@@ -1,0 +1,59 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { StatsSkeleton } from "@/components/skeletons";
+import { authEnabled } from "@/lib/auth-config";
+import { getProfile } from "@/dal/profile";
+import { timeAgo } from "@/lib/lifecycle";
+
+export const metadata = { title: "Profile" };
+
+export default function ProfilePage() {
+  return (
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        Signing in is optional. It only keeps track of your own reports so you can see your stats.
+        Other people never see who reported a sighting.
+      </p>
+      <Suspense fallback={<StatsSkeleton />}>
+        <ProfileStats />
+      </Suspense>
+    </main>
+  );
+}
+
+async function ProfileStats() {
+  await connection();
+  if (!authEnabled) {
+    return <p className="mt-6 text-sm text-slate-600">Sign-in isn&apos;t switched on yet.</p>;
+  }
+  const { auth } = await import("@clerk/nextjs/server");
+  const { userId } = await auth();
+  if (!userId) {
+    return (
+      <p className="mt-6 text-sm text-slate-600">
+        Sign in (top right) to start building your stats. Reports you made while signed out
+        aren&apos;t linked to you.
+      </p>
+    );
+  }
+
+  const { stats, status } = await getProfile(userId);
+  const items = [
+    { label: "Status", value: status },
+    { label: "Reports", value: String(stats.reports) },
+    { label: "Days active", value: String(stats.daysActive) },
+    { label: "Last report", value: stats.lastReportAt ? timeAgo(stats.lastReportAt) : "—" },
+  ];
+
+  return (
+    <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {items.map((item) => (
+        <div key={item.label} className="rounded-lg border border-slate-200 bg-white p-4">
+          <dt className="text-xs text-slate-500">{item.label}</dt>
+          <dd className="mt-1 text-lg font-semibold">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
