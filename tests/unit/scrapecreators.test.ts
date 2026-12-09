@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchGroupPosts, toGroupPost } from "@/lib/ingest/scrapecreators";
+import { fetchGroupPosts, safeFacebookUrl, toGroupPost } from "@/lib/ingest/scrapecreators";
 
 const GROUP = "https://www.facebook.com/groups/976539117196331/";
 
@@ -81,5 +81,18 @@ describe("fetchGroupPosts", () => {
     vi.stubEnv("SCRAPECREATORS_API_KEY", "");
     await expect(fetchGroupPosts(GROUP)).rejects.toThrow("SCRAPECREATORS_API_KEY is not set");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("safeFacebookUrl", () => {
+  it("keeps https Facebook links", () =>
+    expect(safeFacebookUrl("https://www.facebook.com/groups/1/posts/2/")).toBe("https://www.facebook.com/groups/1/posts/2/"));
+
+  it("rejects other hosts, schemes and junk", () => {
+    expect(safeFacebookUrl("javascript:alert(1)")).toBeNull();
+    expect(safeFacebookUrl("http://www.facebook.com/x")).toBeNull();
+    expect(safeFacebookUrl("https://facebook.com.evil.example/x")).toBeNull();
+    expect(safeFacebookUrl("not a url")).toBeNull();
+    expect(safeFacebookUrl(null)).toBeNull();
   });
 });

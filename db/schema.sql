@@ -33,6 +33,10 @@ CREATE TABLE ingested_posts (
   outcome text NOT NULL,
   parsed jsonb,
   sighting_id uuid REFERENCES sightings(id) ON DELETE SET NULL,
+  post_url text,       -- link to the original Facebook post
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (source_id, post_id)
 );
+
+-- 2026-12-09: link each sighting back to the Facebook post it came from.
+ALTER TABLE ingested_posts ADD COLUMN IF NOT EXISTS post_url text;
