@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
-import { SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { NotLiveBanner, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { authEnabled } from "@/lib/auth-config";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
@@ -19,6 +19,7 @@ export const viewport: Viewport = { themeColor: "#0f172a" };
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const body = (
     <body className="flex min-h-full flex-col bg-background text-foreground">
+      <NotLiveBanner />
       <SiteHeader />
       <div className="flex flex-1 flex-col">{children}</div>
       <SiteFooter />
