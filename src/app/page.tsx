@@ -3,10 +3,13 @@ import { connection } from "next/server";
 import { SightingsExplorer } from "@/components/sightings-explorer";
 import { ExplorerSkeleton } from "@/components/skeletons";
 import { getVisibleSightings } from "@/dal/sightings";
+import { withFallback } from "@/lib/fallback";
 
 async function loadSightings() {
   await connection();
-  return getVisibleSightings();
+  // A failed query shows an empty map with a notice instead of crashing the page;
+  // reporting still works.
+  return withFallback("getVisibleSightings", [], getVisibleSightings);
 }
 
 export default function HomePage() {

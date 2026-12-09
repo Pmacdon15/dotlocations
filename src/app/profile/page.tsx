@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { StatsSkeleton } from "@/components/skeletons";
 import { authEnabled } from "@/lib/auth-config";
 import { getProfile } from "@/dal/profile";
+import { withFallback } from "@/lib/fallback";
 import { timeAgo } from "@/lib/lifecycle";
 
 export const metadata = { title: "Profile" };
@@ -38,7 +39,15 @@ async function ProfileStats() {
     );
   }
 
-  const { stats, status } = await getProfile(userId);
+  const profile = await withFallback("getProfile", null, () => getProfile(userId));
+  if (!profile.data) {
+    return (
+      <p role="alert" className="mt-6 text-sm text-slate-600 dark:text-slate-300">
+        We couldn&apos;t load your stats right now. Please try again in a few minutes.
+      </p>
+    );
+  }
+  const { stats, status } = profile.data;
   const items = [
     { label: "Status", value: status },
     { label: "Reports", value: String(stats.reports) },

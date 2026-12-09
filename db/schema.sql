@@ -38,5 +38,5 @@ CREATE TABLE ingested_posts (
   PRIMARY KEY (source_id, post_id)
 );
 
--- 2026-12-09: link each sighting back to the Facebook post it came from.
-ALTER TABLE ingested_posts ADD COLUMN IF NOT EXISTS post_url text;
+-- Changes to an existing database go in db/migrations/ (numbered, idempotent),
+-- and are also folded into the CREATE statements above.

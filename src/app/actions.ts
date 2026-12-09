@@ -1,6 +1,7 @@
 "use server";
 
 import { updateTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { authEnabled } from "@/lib/auth-config";
@@ -34,7 +35,27 @@ const reportSchema = z.object({
   note: z.string().trim().max(200).nullable().optional(),
 });
 
+const SAVE_FAILED: ActionResult = {
+  ok: false,
+  error: "Something went wrong on our end and your report wasn't saved. Please try again in a minute.",
+};
+
+/** Turns an unexpected failure (usually the database) into a friendly error instead of a crash. */
+async function safely(label: string, run: () => Promise<ActionResult>): Promise<ActionResult> {
+  try {
+    return await run();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error(`[action] ${label} failed`, error);
+    return SAVE_FAILED;
+  }
+}
+
 export async function reportSighting(input: z.input<typeof reportSchema>): Promise<ActionResult> {
+  return safely("reportSighting", () => reportSightingUnsafe(input));
+}
+
+async function reportSightingUnsafe(input: z.input<typeof reportSchema>): Promise<ActionResult> {
   const parsed = reportSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That report didn't look right." };
   const { lat, lng, direction, note } = parsed.data;
@@ -65,6 +86,10 @@ export async function reportSighting(input: z.input<typeof reportSchema>): Promi
 }
 
 export async function confirmStillThere(sightingId: string): Promise<ActionResult> {
+  return safely("confirmStillThere", () => confirmStillThereUnsafe(sightingId));
+}
+
+async function confirmStillThereUnsafe(sightingId: string): Promise<ActionResult> {
   if (!z.uuid().safeParse(sightingId).success) return { ok: false, error: "Unknown sighting." };
 
   const hash = await clientHash();
