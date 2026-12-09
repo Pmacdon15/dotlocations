@@ -1,10 +1,11 @@
 import { sleep } from "workflow";
 import { SOURCES, type Source } from "@/lib/ingest/sources";
-import type { GroupPost } from "@/lib/ingest/scrapecreators";
+import type { GroupPost } from "@/lib/ingest/facebook-playwright";
 
 /**
- * Polls every source about once an hour for a day. A daily cron (works on any
- * Vercel plan) starts one run; posts are deduped by ID, so a short overlap
+ * Polls every source about once an hour, `polls` times. The daily cron (works
+ * on any Vercel plan) starts a 24-poll run; the post-deploy kick starts one
+ * that lasts until the next cron. Posts are deduped by ID, so an overlap
  * between runs costs nothing extra in AI calls.
  */
 export async function pollSourcesForADay(polls = 24) {
@@ -26,21 +27,35 @@ export async function pollSourcesForADay(polls = 24) {
 
 async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
   "use step";
-  const { fetchGroupPage } = await import("@/lib/ingest/scrapecreators");
+  const { scrapeGroupPosts } = await import("@/lib/ingest/facebook-playwright");
   const { sql } = await import("@/lib/db");
+  const db = sql();
 
-  const posts: GroupPost[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < source.pagesPerPoll; page++) {
-    const result = await fetchGroupPage(source.groupUrl, cursor);
-    posts.push(...result.posts);
-    cursor = result.cursor;
-    if (!cursor) break;
+  const posts = await scrapeGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
+  if (posts.length === 0) {
+    console.warn(`[poll] ${source.id}: no posts found (login wall or markup change?)`);
+    return [];
   }
-  if (posts.length === 0) return [];
+
+  // First run for a source: posts with a readable time are processed (the
+  // 4-hour check drops old ones); posts without one could be old, so they
+  // are recorded as a baseline instead of pinned.
+  const [{ n }] = (await db`
+    select count(*)::int as n from ingested_posts where source_id = ${source.id}
+  `) as { n: number }[];
+  if (n === 0) {
+    for (const p of posts.filter((p) => !p.postedAt)) {
+      await db`
+        insert into ingested_posts (source_id, post_id, outcome)
+        values (${source.id}, ${p.id}, 'baseline')
+        on conflict do nothing
+      `;
+    }
+    return posts.filter((p) => p.postedAt);
+  }
 
   const ids = posts.map((p) => p.id);
-  const seen = (await sql()`
+  const seen = (await db`
     select post_id from ingested_posts
     where source_id = ${source.id} and post_id = any(${ids})
   `) as { post_id: string }[];
@@ -57,7 +72,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const { parsePost } = await import("@/lib/ingest/parse-post");
   const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
   const { recordSighting } = await import("@/lib/record-sighting");
-  const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
+  const { ACTIVE_FOR_MS } = await import("@/lib/lifecycle");
   const db = sql();
 
   // Another run may have handled it already.
@@ -66,7 +81,9 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   `) as unknown[];
   if (already.length) return "duplicate";
 
-  const postedAt = post.publishTime ? new Date(post.publishTime * 1000) : new Date();
+  // A post we haven't seen before with no readable time appeared since the
+  // last hourly poll, so "now" is a close enough estimate.
+  const postedAt = post.postedAt ? new Date(post.postedAt) : new Date();
   const save = async (outcome: Outcome, parsed: unknown = null, sightingId: string | null = null) => {
     await db`
       insert into ingested_posts (source_id, post_id, posted_at, outcome, parsed, sighting_id)
@@ -77,7 +94,8 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     return outcome;
   };
 
-  if (Date.now() - postedAt.getTime() > VISIBLE_FOR_MS) return save("stale");
+  // Only posts from the last 4 hours load onto the map; older ones are skipped.
+  if (Date.now() - postedAt.getTime() > ACTIVE_FOR_MS) return save("stale");
   if (!mentionsAlbertaRoad(post.text)) return save("prefiltered");
 
   const parsed = await parsePost(post.text ?? "");
