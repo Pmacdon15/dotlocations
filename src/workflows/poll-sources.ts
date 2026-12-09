@@ -52,7 +52,7 @@ async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
   }
 
   // First run for a source: posts with a readable time are processed (the
-  // 4-hour check drops old ones); posts without one could be old, so they
+  // 12-hour check drops old ones); posts without one could be old, so they
   // are recorded as a baseline instead of pinned.
   const [{ n }] = (await db`
     select count(*)::int as n from ingested_posts where source_id = ${source.id}
@@ -86,7 +86,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const { parsePost } = await import("@/lib/ingest/parse-post");
   const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
   const { recordSighting } = await import("@/lib/record-sighting");
-  const { ACTIVE_FOR_MS } = await import("@/lib/lifecycle");
+  const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const db = sql();
 
   // Another run may have handled it already.
@@ -108,8 +108,9 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     return outcome;
   };
 
-  // Only posts from the last 4 hours load onto the map; older ones are skipped.
-  if (Date.now() - postedAt.getTime() > ACTIVE_FOR_MS) return save("stale");
+  // Posts from the last 12 hours load onto the map: red if under 4 hours old,
+  // grey (unconfirmed) after that. Older ones would already be gone, so skip them.
+  if (Date.now() - postedAt.getTime() > VISIBLE_FOR_MS) return save("stale");
   if (!mentionsAlbertaRoad(post.text)) return save("prefiltered");
 
   const parsed = await parsePost(post.text ?? "");
