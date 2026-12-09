@@ -68,10 +68,13 @@ async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
     return posts.filter((p) => p.postedAt);
   }
 
+  // A post skipped as stale while still under 12 hours old (by the earlier
+  // 4-hour cutoff) is read again, so it can still reach the map.
   const ids = posts.map((p) => p.id);
   const seen = (await db`
     select post_id from ingested_posts
     where source_id = ${source.id} and post_id = any(${ids})
+      and not (outcome = 'stale' and posted_at > now() - interval '12 hours')
   `) as { post_id: string }[];
   const seenIds = new Set(seen.map((r) => r.post_id));
   return posts.filter((p) => !seenIds.has(p.id));
@@ -91,7 +94,9 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
 
   // Another run may have handled it already.
   const already = (await db`
-    select 1 from ingested_posts where source_id = ${sourceId} and post_id = ${post.id}
+    select 1 from ingested_posts
+    where source_id = ${sourceId} and post_id = ${post.id}
+      and not (outcome = 'stale' and posted_at > now() - interval '12 hours')
   `) as unknown[];
   if (already.length) return "duplicate";
 
@@ -103,7 +108,11 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
       insert into ingested_posts (source_id, post_id, posted_at, outcome, parsed, sighting_id)
       values (${sourceId}, ${post.id}, ${postedAt.toISOString()}, ${outcome},
               ${parsed ? JSON.stringify(parsed) : null}, ${sightingId})
-      on conflict do nothing
+      on conflict (source_id, post_id) do update set
+        posted_at = excluded.posted_at, outcome = excluded.outcome,
+        parsed = excluded.parsed, sighting_id = excluded.sighting_id
+      where ingested_posts.outcome = 'stale'
+        and ingested_posts.posted_at > now() - interval '12 hours'
     `;
     return outcome;
   };
