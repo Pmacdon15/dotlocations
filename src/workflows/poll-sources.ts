@@ -1,6 +1,6 @@
 import { sleep } from "workflow";
 import { SOURCES, type Source } from "@/lib/ingest/sources";
-import type { GroupPost } from "@/lib/ingest/scrapecreators";
+import type { GroupPost } from "@/lib/ingest/facebook-playwright";
 
 /**
  * Polls every source about once an hour for a day. A daily cron (works on any
@@ -26,21 +26,34 @@ export async function pollSourcesForADay(polls = 24) {
 
 async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
   "use step";
-  const { fetchGroupPage } = await import("@/lib/ingest/scrapecreators");
+  const { scrapeGroupPosts } = await import("@/lib/ingest/facebook-playwright");
   const { sql } = await import("@/lib/db");
+  const db = sql();
 
-  const posts: GroupPost[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < source.pagesPerPoll; page++) {
-    const result = await fetchGroupPage(source.groupUrl, cursor);
-    posts.push(...result.posts);
-    cursor = result.cursor;
-    if (!cursor) break;
+  const posts = await scrapeGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
+  if (posts.length === 0) {
+    console.warn(`[poll] ${source.id}: no posts found (login wall or markup change?)`);
+    return [];
   }
-  if (posts.length === 0) return [];
+
+  // First run for a source: record what's already there as a baseline instead
+  // of pinning it, since posts without a readable time could be old.
+  const [{ n }] = (await db`
+    select count(*)::int as n from ingested_posts where source_id = ${source.id}
+  `) as { n: number }[];
+  if (n === 0) {
+    for (const p of posts) {
+      await db`
+        insert into ingested_posts (source_id, post_id, posted_at, outcome)
+        values (${source.id}, ${p.id}, ${p.postedAt}, 'baseline')
+        on conflict do nothing
+      `;
+    }
+    return [];
+  }
 
   const ids = posts.map((p) => p.id);
-  const seen = (await sql()`
+  const seen = (await db`
     select post_id from ingested_posts
     where source_id = ${source.id} and post_id = any(${ids})
   `) as { post_id: string }[];
@@ -66,7 +79,9 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   `) as unknown[];
   if (already.length) return "duplicate";
 
-  const postedAt = post.publishTime ? new Date(post.publishTime * 1000) : new Date();
+  // A post we haven't seen before with no readable time appeared since the
+  // last hourly poll, so "now" is a close enough estimate.
+  const postedAt = post.postedAt ? new Date(post.postedAt) : new Date();
   const save = async (outcome: Outcome, parsed: unknown = null, sightingId: string | null = null) => {
     await db`
       insert into ingested_posts (source_id, post_id, posted_at, outcome, parsed, sighting_id)
