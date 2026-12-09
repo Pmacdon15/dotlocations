@@ -1,10 +1,10 @@
 /**
  * Ingestion sources. Adding a source is a new entry here.
  *
- * Posts are read with Playwright (headless Chromium). Public groups work logged
- * out; the private ones in the spec (Southern Alberta DOT Sightings, Alberta
- * D.O.T and Photo Radar Watch) would need FACEBOOK_COOKIES from an account
- * that is a member. "Ask the D.O.T." is Q&A rather than sightings.
+ * Posts are read through the ScrapeCreators API, which only reaches public
+ * groups; the private ones in the spec (Southern Alberta DOT Sightings,
+ * Alberta D.O.T and Photo Radar Watch) can't be added this way. "Ask the
+ * D.O.T." is Q&A rather than sightings.
  */
 export type Source = {
   id: string;
