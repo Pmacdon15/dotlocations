@@ -4,7 +4,7 @@ export default function PrivacyPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 text-sm leading-6">
       <h1 className="text-2xl font-semibold tracking-tight">Privacy Policy</h1>
-      <p className="text-slate-500">Last updated December 9, 2026</p>
+      <p className="text-slate-500 dark:text-slate-400">Last updated December 9, 2026</p>
 
       <h2 className="text-lg font-semibold">Reports are anonymous</h2>
       <p>

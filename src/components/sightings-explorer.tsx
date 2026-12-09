@@ -11,7 +11,7 @@ import { useNow } from "./use-now";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
-  loading: () => <div className="h-[60vh] min-h-80 w-full animate-pulse rounded-lg bg-slate-200" />,
+  loading: () => <div className="h-[60vh] min-h-80 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />,
 });
 
 export type Draft = { lat: number; lng: number };
@@ -74,12 +74,12 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         <button
           type="button"
           onClick={useMyLocation}
-          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-100"
+          className="rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           Report at my location
         </button>
         {result ? (
-          <p role="status" className={`text-sm ${result.ok ? "text-emerald-700" : "text-red-700"}`}>
+          <p role="status" className={`text-sm ${result.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
             {result.ok ? result.message : result.error}
           </p>
         ) : null}
@@ -98,50 +98,56 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
 
       <h2 className="mt-6 text-lg font-semibold">Current sightings</h2>
       {visible.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-600">Nothing reported in the last 12 hours.</p>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Nothing reported in the last 12 hours.</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {visible.map((s) => (
             <li
               key={s.id}
-              className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-white p-3 ${
-                s.state === "unconfirmed" ? "border-slate-200 opacity-60" : "border-red-200"
+              className={`rounded-lg border bg-white p-3 dark:bg-slate-900 ${
+                s.state === "unconfirmed"
+                  ? "border-slate-200 opacity-70 dark:border-slate-700"
+                  : "border-red-200 dark:border-red-900"
               }`}
             >
-              <span
-                className={`h-3 w-3 shrink-0 rounded-full ${
-                  s.state === "active" ? "bg-red-600" : "bg-slate-400"
-                }`}
-                aria-hidden
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">
-                  {s.label || s.road || "Reported location"}
-                  {s.direction ? ` · ${s.direction}` : ""}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
-                  {timeAgo(s.lastConfirmedAt, now)} · {s.confirmationCount} report
-                  {s.confirmationCount === 1 ? "" : "s"}
-                  {s.lowConfidence ? " · location approximate" : ""}
-                </p>
+              <div className="flex items-start gap-3">
+                <span
+                  className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${
+                    s.state === "active" ? "bg-red-600" : "bg-slate-400"
+                  }`}
+                  aria-hidden
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {s.label || s.road || "Reported location"}
+                    {s.direction ? ` · ${s.direction}` : ""}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
+                    {timeAgo(s.lastConfirmedAt, now)} · {s.confirmationCount} report
+                    {s.confirmationCount === 1 ? "" : "s"}
+                    {s.lowConfidence ? " · location approximate" : ""}
+                  </p>
+                </div>
               </div>
-              <a
-                href={googleMapsUrl(s.lat, s.lng)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-700"
-              >
-                Open in Google Maps
-              </a>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => run(() => confirmStillThere(s.id))}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50"
-              >
-                Still there
-              </button>
+              <div className="mt-3 flex gap-2">
+                <a
+                  href={googleMapsUrl(s.lat, s.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 rounded-md bg-blue-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-blue-700"
+                >
+                  Open in Google Maps
+                </a>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(() => confirmStillThere(s.id))}
+                  className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800"
+                >
+                  Still there
+                </button>
+              </div>
             </li>
           ))}
         </ul>
@@ -166,7 +172,7 @@ function ReportForm({
 
   return (
     <form
-      className="mt-3 rounded-lg border border-slate-200 bg-white p-4"
+      className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit(direction || null, note.trim());
@@ -175,7 +181,7 @@ function ReportForm({
       <p className="text-sm font-medium">
         Report a sighting at {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}
       </p>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-500 dark:text-slate-400">
         Your report is anonymous. If someone already reported this spot, yours restarts its timer.
       </p>
       <div className="mt-3 flex flex-wrap gap-3">
@@ -184,7 +190,7 @@ function ReportForm({
           <select
             value={direction}
             onChange={(e) => setDirection(e.target.value as Direction | "")}
-            className="ml-2 rounded border border-slate-300 px-2 py-1"
+            className="ml-2 rounded bg-transparent border border-slate-300 dark:border-slate-600 px-2 py-1"
           >
             <option value="">Not sure</option>
             {DIRECTIONS.map((d) => (
@@ -201,7 +207,7 @@ function ReportForm({
             onChange={(e) => setNote(e.target.value)}
             maxLength={200}
             placeholder="Optional: e.g. Hwy 2 SB scales at Leduc"
-            className="w-full rounded border border-slate-300 px-2 py-1"
+            className="w-full rounded bg-transparent border border-slate-300 dark:border-slate-600 px-2 py-1"
           />
         </label>
       </div>
@@ -213,7 +219,7 @@ function ReportForm({
         >
           {pending ? "Sending…" : "Report sighting"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100">
+        <button type="button" onClick={onCancel} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
           Cancel
         </button>
       </div>

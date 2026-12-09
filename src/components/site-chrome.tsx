@@ -4,7 +4,7 @@ import { authEnabled } from "@/lib/auth-config";
 
 export function SiteHeader() {
   return (
-    <header className="border-b border-slate-200 bg-slate-900 text-white">
+    <header className="border-b border-slate-200 dark:border-slate-700 bg-slate-900 text-white">
       <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 py-3">
         <Link href="/" className="font-semibold tracking-tight">
           Alberta DOT Locations
@@ -25,7 +25,7 @@ export function SiteHeader() {
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-slate-200 bg-white text-xs text-slate-500">
+    <footer className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400">
       <div className="mx-auto flex max-w-5xl flex-wrap gap-x-4 gap-y-1 px-4 py-4">
         <span>Reports are anonymous. Not affiliated with Alberta Transportation or CVSE.</span>
         <Link href="/terms" className="hover:underline">
