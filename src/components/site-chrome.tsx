@@ -2,6 +2,19 @@ import Link from "next/link";
 import { AuthControls } from "@/components/auth-controls";
 import { authEnabled } from "@/lib/auth-config";
 
+/** Remove this (and its use in the root layout) when the site goes live. */
+export function NotLiveBanner() {
+  return (
+    <div
+      role="status"
+      className="bg-amber-400 px-4 py-2 text-center text-sm font-medium text-amber-950"
+    >
+      Not live yet: this site is still being tested. Pins may be test data, so don&apos;t rely on
+      them.
+    </div>
+  );
+}
+
 export function SiteHeader() {
   return (
     <header className="border-b border-slate-200 dark:border-slate-700 bg-slate-900 text-white">
