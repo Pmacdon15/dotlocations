@@ -50,7 +50,7 @@ export default function SightingsMap({ sightings, now, draft, onPick, onConfirm,
             }}
           >
             <Popup>
-              <div className="space-y-1 text-sm">
+              <div className="space-y-1 text-sm text-slate-900">
                 <p className="font-semibold">
                   {s.label || s.road || "Reported location"}
                   {s.direction ? ` · ${s.direction}` : ""}

@@ -18,7 +18,7 @@ export const viewport: Viewport = { themeColor: "#0f172a" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const body = (
-    <body className="flex min-h-full flex-col bg-slate-50 text-slate-900">
+    <body className="flex min-h-full flex-col bg-background text-foreground">
       <SiteHeader />
       <div className="flex flex-1 flex-col">{children}</div>
       <SiteFooter />
