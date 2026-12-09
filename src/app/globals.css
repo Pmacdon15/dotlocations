@@ -19,3 +19,10 @@
     --foreground: #e2e8f0;
   }
 }
+
+/* Native dropdown lists don't inherit the page theme in every browser, so
+   give options explicit colors to keep them readable in dark mode. */
+select option {
+  background-color: var(--background);
+  color: var(--foreground);
+}
