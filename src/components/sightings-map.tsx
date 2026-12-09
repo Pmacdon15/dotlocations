@@ -153,14 +153,14 @@ export default function SightingsMap({ sightings, now, draft, focusKey, onPick, 
                 >
                   Open in Google Maps
                 </a>
-                {open.postUrl ? (
+                {open.facebook ? (
                   <a
                     className="text-blue-700 underline"
-                    href={open.postUrl}
+                    href={open.facebook.href}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Original post
+                    {open.facebook.kind === "post" ? "Original post" : "Facebook group"}
                   </a>
                 ) : null}
                 <button

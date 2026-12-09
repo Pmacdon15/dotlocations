@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
+import { facebookLinkFor } from "@/lib/ingest/sources";
 
 export type Sighting = {
   id: string;
@@ -13,8 +14,11 @@ export type Sighting = {
   firstReportedAt: string;
   lastConfirmedAt: string;
   confirmationCount: number;
-  /** The newest Facebook post behind this sighting, if it came from one. */
-  postUrl: string | null;
+  /**
+   * The newest Facebook post behind this sighting, or its group when the post
+   * can't be linked. Null for sightings that only came from the site.
+   */
+  facebook: { href: string; kind: "post" | "group" } | null;
 };
 
 type Row = {
@@ -29,6 +33,8 @@ type Row = {
   last_confirmed_at: string | Date;
   confirmation_count: number;
   post_url: string | null;
+  post_source_id: string | null;
+  post_id: string | null;
 };
 
 export const SIGHTINGS_TAG = "sightings";
@@ -47,11 +53,14 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
   const rows = (await sql()`
     select s.id, s.lat, s.lng, s.label, s.road, s.direction, s.low_confidence,
            s.first_reported_at, s.last_confirmed_at, s.confirmation_count,
-           (select p.post_url from ingested_posts p
-            where p.sighting_id = s.id and p.post_url is not null
-            order by p.posted_at desc nulls last
-            limit 1) as post_url
+           p.post_url, p.source_id as post_source_id, p.post_id
     from sightings s
+    left join lateral (
+      select p.post_url, p.source_id, p.post_id from ingested_posts p
+      where p.sighting_id = s.id
+      order by (p.post_url is not null) desc, p.posted_at desc nulls last
+      limit 1
+    ) p on true
     where s.last_confirmed_at > now() - interval '12 hours'
     order by s.last_confirmed_at desc
     limit 500
@@ -68,6 +77,6 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
     firstReportedAt: new Date(r.first_reported_at).toISOString(),
     lastConfirmedAt: new Date(r.last_confirmed_at).toISOString(),
     confirmationCount: Number(r.confirmation_count),
-    postUrl: r.post_url,
+    facebook: facebookLinkFor(r.post_source_id, r.post_id, r.post_url),
   }));
 }

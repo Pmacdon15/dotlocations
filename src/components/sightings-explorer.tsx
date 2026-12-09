@@ -6,6 +6,7 @@ import { use, useState, useTransition } from "react";
 import { confirmStillThere, reportSighting, type ActionResult } from "@/app/actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
+import { MAIN_GROUP } from "@/lib/ingest/sources";
 import { DIRECTIONS, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
 import { sightingState, timeAgo } from "@/lib/lifecycle";
 import { useNow } from "./use-now";
@@ -132,7 +133,17 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         />
       ) : null}
 
-      <h2 className="mt-6 text-lg font-semibold">Current sightings</h2>
+      <div className="mt-6 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold">Current sightings</h2>
+        <a
+          href={MAIN_GROUP.groupUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+        >
+          {MAIN_GROUP.name} on Facebook
+        </a>
+      </div>
       {visible.length === 0 ? (
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           {loadFailed ? "Sightings are temporarily unavailable." : "Nothing reported in the last 12 hours."}
@@ -166,14 +177,14 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     {s.confirmationCount === 1 ? "" : "s"}
                     {s.lowConfidence ? " · location approximate" : ""}
                   </p>
-                  {s.postUrl ? (
+                  {s.facebook ? (
                     <a
-                      href={s.postUrl}
+                      href={s.facebook.href}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
                     >
-                      View original Facebook post
+                      {s.facebook.kind === "post" ? "View original Facebook post" : "From the Facebook group"}
                     </a>
                   ) : null}
                 </div>

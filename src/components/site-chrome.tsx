@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AuthControls } from "@/components/auth-controls";
 import { authEnabled } from "@/lib/auth-config";
+import { MAIN_GROUP } from "@/lib/ingest/sources";
 
 /** Remove this (and its use in the root layout) when the site goes live. */
 export function NotLiveBanner() {
@@ -40,6 +41,9 @@ export function SiteFooter() {
     <footer className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400">
       <div className="mx-auto flex max-w-5xl flex-wrap gap-x-4 gap-y-1 px-4 py-4">
         <span>Reports are anonymous. Not affiliated with Alberta Transportation or CVSE.</span>
+        <a href={MAIN_GROUP.groupUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+          Facebook group
+        </a>
         <Link href="/terms" className="hover:underline">
           Terms of Service
         </Link>
