@@ -9,8 +9,7 @@ export function NotLiveBanner() {
       role="status"
       className="bg-amber-400 px-4 py-2 text-center text-sm font-medium text-amber-950"
     >
-      Not live yet: this site is still being tested. Pins may be test data, so don&apos;t rely on
-      them.
+      Coming soon! We&apos;re still testing, so pins on the map may not be real yet.
     </div>
   );
 }
