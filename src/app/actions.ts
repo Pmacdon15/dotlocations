@@ -1,0 +1,79 @@
+"use server";
+
+import { updateTag } from "next/cache";
+import { z } from "zod";
+import { SIGHTINGS_TAG } from "@/dal/sightings";
+import { authEnabled } from "@/lib/auth-config";
+import { clientHash } from "@/lib/client-hash";
+import { DIRECTIONS, isInAlberta } from "@/lib/geo";
+import { confirmSighting, recentReportCount, recordSighting } from "@/lib/record-sighting";
+
+export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
+
+/** Max reports + confirmations per person (by hashed IP) in the window. */
+const RATE_LIMIT = { count: 6, minutes: 10 };
+
+async function currentUserId(): Promise<string | null> {
+  if (!authEnabled) return null;
+  const { auth } = await import("@clerk/nextjs/server");
+  const { userId } = await auth();
+  return userId;
+}
+
+async function checkRateLimit(hash: string): Promise<string | null> {
+  const recent = await recentReportCount(hash, RATE_LIMIT.minutes);
+  return recent >= RATE_LIMIT.count
+    ? "You've sent a lot of reports in the last few minutes. Try again shortly."
+    : null;
+}
+
+const reportSchema = z.object({
+  lat: z.number().finite(),
+  lng: z.number().finite(),
+  direction: z.enum(DIRECTIONS).nullable().optional(),
+  note: z.string().trim().max(200).nullable().optional(),
+});
+
+export async function reportSighting(input: z.input<typeof reportSchema>): Promise<ActionResult> {
+  const parsed = reportSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That report didn't look right." };
+  const { lat, lng, direction, note } = parsed.data;
+  if (!isInAlberta(lat, lng)) return { ok: false, error: "Pick a spot inside Alberta." };
+
+  const hash = await clientHash();
+  const limited = await checkRateLimit(hash);
+  if (limited) return { ok: false, error: limited };
+
+  const { merged } = await recordSighting({
+    lat,
+    lng,
+    direction: direction ?? null,
+    label: note || null,
+    note: note || null,
+    source: "manual",
+    userId: await currentUserId(),
+    clientHash: hash,
+  });
+
+  updateTag(SIGHTINGS_TAG);
+  return {
+    ok: true,
+    message: merged
+      ? "Thanks — that matched a nearby sighting, so its timer restarted."
+      : "Thanks — your sighting is on the map.",
+  };
+}
+
+export async function confirmStillThere(sightingId: string): Promise<ActionResult> {
+  if (!z.uuid().safeParse(sightingId).success) return { ok: false, error: "Unknown sighting." };
+
+  const hash = await clientHash();
+  const limited = await checkRateLimit(hash);
+  if (limited) return { ok: false, error: limited };
+
+  const ok = await confirmSighting({ sightingId, userId: await currentUserId(), clientHash: hash });
+  if (!ok) return { ok: false, error: "That sighting has already timed out." };
+
+  updateTag(SIGHTINGS_TAG);
+  return { ok: true, message: "Confirmed — timer restarted." };
+}

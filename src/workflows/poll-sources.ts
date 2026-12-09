@@ -1,0 +1,106 @@
+import { sleep } from "workflow";
+import { SOURCES, type Source } from "@/lib/ingest/sources";
+import type { GroupPost } from "@/lib/ingest/scrapecreators";
+
+/**
+ * Polls every source about once an hour for a day. A daily cron (works on any
+ * Vercel plan) starts one run; posts are deduped by ID, so a short overlap
+ * between runs costs nothing extra in AI calls.
+ */
+export async function pollSourcesForADay(polls = 24) {
+  "use workflow";
+
+  const summary: Record<string, number> = {};
+  for (let i = 0; i < polls; i++) {
+    for (const source of SOURCES.filter((s) => s.enabled)) {
+      const posts = await fetchUnseenPosts(source);
+      for (const post of posts) {
+        const outcome = await processPost(source.id, post);
+        summary[outcome] = (summary[outcome] ?? 0) + 1;
+      }
+    }
+    if (i < polls - 1) await sleep("1h");
+  }
+  return summary;
+}
+
+async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
+  "use step";
+  const { fetchGroupPage } = await import("@/lib/ingest/scrapecreators");
+  const { sql } = await import("@/lib/db");
+
+  const posts: GroupPost[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < source.pagesPerPoll; page++) {
+    const result = await fetchGroupPage(source.groupUrl, cursor);
+    posts.push(...result.posts);
+    cursor = result.cursor;
+    if (!cursor) break;
+  }
+  if (posts.length === 0) return [];
+
+  const ids = posts.map((p) => p.id);
+  const seen = (await sql()`
+    select post_id from ingested_posts
+    where source_id = ${source.id} and post_id = any(${ids})
+  `) as { post_id: string }[];
+  const seenIds = new Set(seen.map((r) => r.post_id));
+  return posts.filter((p) => !seenIds.has(p.id));
+}
+
+type Outcome = "duplicate" | "stale" | "prefiltered" | "not_sighting" | "no_location" | "pinned";
+
+async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> {
+  "use step";
+  const { sql } = await import("@/lib/db");
+  const { mentionsAlbertaRoad } = await import("@/lib/ingest/prefilter");
+  const { parsePost } = await import("@/lib/ingest/parse-post");
+  const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
+  const { recordSighting } = await import("@/lib/record-sighting");
+  const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
+  const db = sql();
+
+  // Another run may have handled it already.
+  const already = (await db`
+    select 1 from ingested_posts where source_id = ${sourceId} and post_id = ${post.id}
+  `) as unknown[];
+  if (already.length) return "duplicate";
+
+  const postedAt = post.publishTime ? new Date(post.publishTime * 1000) : new Date();
+  const save = async (outcome: Outcome, parsed: unknown = null, sightingId: string | null = null) => {
+    await db`
+      insert into ingested_posts (source_id, post_id, posted_at, outcome, parsed, sighting_id)
+      values (${sourceId}, ${post.id}, ${postedAt.toISOString()}, ${outcome},
+              ${parsed ? JSON.stringify(parsed) : null}, ${sightingId})
+      on conflict do nothing
+    `;
+    return outcome;
+  };
+
+  if (Date.now() - postedAt.getTime() > VISIBLE_FOR_MS) return save("stale");
+  if (!mentionsAlbertaRoad(post.text)) return save("prefiltered");
+
+  const parsed = await parsePost(post.text ?? "");
+  if (!parsed.is_dot_sighting || parsed.confidence < 0.4) return save("not_sighting", parsed);
+
+  const query =
+    parsed.geocode_query ??
+    [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
+  const place = query ? await geocodeInAlberta(query) : null;
+  if (!place) return save("no_location", parsed);
+
+  const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
+    .filter(Boolean)
+    .join(" ");
+  const { sightingId } = await recordSighting({
+    lat: place.lat,
+    lng: place.lng,
+    label: label || null,
+    road: parsed.road,
+    direction: parsed.direction,
+    lowConfidence: parsed.confidence < 0.7,
+    source: "facebook",
+    confirmedAt: postedAt,
+  });
+  return save("pinned", parsed, sightingId);
+}

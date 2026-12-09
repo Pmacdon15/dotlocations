@@ -1,0 +1,37 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { SightingsExplorer } from "@/components/sightings-explorer";
+import { ExplorerSkeleton } from "@/components/skeletons";
+import { getVisibleSightings } from "@/dal/sightings";
+
+async function loadSightings() {
+  await connection();
+  return getVisibleSightings();
+}
+
+export default function HomePage() {
+  const sightings = loadSightings();
+
+  return (
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+      <h1 className="text-2xl font-semibold tracking-tight">DOT sightings across Alberta</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        Red pins were reported or confirmed in the last 4 hours. Grey pins haven&apos;t been
+        confirmed for 4–12 hours. After 12 hours they disappear. Tap the map to report one —
+        no account needed.
+      </p>
+
+      <Suspense fallback={<ExplorerSkeleton />}>
+        <SightingsExplorer sightings={sightings} />
+      </Suspense>
+
+      <p className="mt-6 text-xs text-slate-500">
+        Want every pin in Google&apos;s apps? Load{" "}
+        <a className="underline" href="/sightings.kml">
+          this live KML feed
+        </a>{" "}
+        into Google My Maps or Google Earth.
+      </p>
+    </main>
+  );
+}
