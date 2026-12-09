@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
+import { mentionsAlbertaRoad } from "@/lib/ingest/prefilter";
+import { buildKml } from "@/lib/kml";
+import { ACTIVE_FOR_MS, VISIBLE_FOR_MS, sightingState, timeAgo } from "@/lib/lifecycle";
+
+const HOUR = 60 * 60 * 1000;
+const NOW = Date.parse("2026-12-09T18:00:00Z");
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+describe("sighting lifecycle", () => {
+  it("is active for the first 4 hours", () => {
+    expect(sightingState(ago(0), NOW)).toBe("active");
+    expect(sightingState(ago(ACTIVE_FOR_MS - 1), NOW)).toBe("active");
+  });
+  it("is unconfirmed from 4 to 12 hours", () => {
+    expect(sightingState(ago(ACTIVE_FOR_MS), NOW)).toBe("unconfirmed");
+    expect(sightingState(ago(VISIBLE_FOR_MS - 1), NOW)).toBe("unconfirmed");
+  });
+  it("is gone after 12 hours", () => {
+    expect(sightingState(ago(VISIBLE_FOR_MS), NOW)).toBe("gone");
+  });
+  it("formats ages", () => {
+    expect(timeAgo(ago(30_000), NOW)).toBe("just now");
+    expect(timeAgo(ago(5 * 60_000), NOW)).toBe("5 min ago");
+    expect(timeAgo(ago(2 * HOUR + 15 * 60_000), NOW)).toBe("2 h 15 min ago");
+  });
+});
+
+describe("geo", () => {
+  it("knows Alberta", () => {
+    expect(isInAlberta(51.0447, -114.0719)).toBe(true); // Calgary
+    expect(isInAlberta(53.5461, -113.4938)).toBe(true); // Edmonton
+    expect(isInAlberta(52.1332, -106.67)).toBe(false); // Saskatoon
+    expect(isInAlberta(49.2827, -123.1207)).toBe(false); // Vancouver
+  });
+  it("measures distance", () => {
+    const d = distanceMeters({ lat: 51.0, lng: -114.0 }, { lat: 51.0045, lng: -114.0 });
+    expect(d).toBeGreaterThan(480);
+    expect(d).toBeLessThan(520);
+  });
+  it("builds a Google Maps link", () => {
+    expect(googleMapsUrl(51.0447, -114.0719)).toBe(
+      "https://www.google.com/maps/search/?api=1&query=51.044700,-114.071900",
+    );
+  });
+});
+
+describe("prefilter", () => {
+  it.each([
+    "DOT eastbound Glenmore east of Stoney",
+    "Scales open hwy 2 sb at Leduc",
+    "CVSE pulling in trucks on the QE2 near Red Deer",
+    "Hwy 16 west of Edson",
+  ])("keeps %s", (text) => expect(mentionsAlbertaRoad(text)).toBe(true));
+
+  it.each(["Anyone know a good mechanic?", "lol", "", null])("skips %s", (text) =>
+    expect(mentionsAlbertaRoad(text)).toBe(false),
+  );
+});
+
+describe("kml", () => {
+  it("includes visible sightings and drops gone ones", () => {
+    const kml = buildKml(
+      [
+        { id: "a", lat: 51, lng: -114, label: "Hwy 2 & <Leduc>", road: null, direction: "SB", lastConfirmedAt: ago(HOUR), confirmationCount: 2 },
+        { id: "b", lat: 52, lng: -113, label: null, road: "Hwy 16", direction: null, lastConfirmedAt: ago(6 * HOUR), confirmationCount: 1 },
+        { id: "c", lat: 53, lng: -112, label: "old", road: null, direction: null, lastConfirmedAt: ago(13 * HOUR), confirmationCount: 1 },
+      ],
+      NOW,
+    );
+    expect(kml).toContain("Hwy 2 &amp; &lt;Leduc&gt; SB");
+    expect(kml).toContain("(unconfirmed) Hwy 16");
+    expect(kml).toContain("<coordinates>-114,51,0</coordinates>");
+    expect(kml).not.toContain(">old<");
+  });
+});
