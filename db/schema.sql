@@ -21,8 +21,11 @@ CREATE TABLE reports (
   user_id text,        -- Clerk user id, only when signed in; never shown publicly
   client_hash text,    -- salted hash of the IP, for rate limiting only
   note text,
+  -- 'sighting' = a report or "Still there"; 'not_there' = says the spot is gone
+  kind text NOT NULL DEFAULT 'sighting' CHECK (kind IN ('sighting', 'not_there')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX reports_not_there_idx ON reports (sighting_id, created_at) WHERE kind = 'not_there';
 CREATE INDEX reports_user_idx ON reports (user_id, created_at DESC);
 CREATE INDEX reports_client_idx ON reports (client_hash, created_at DESC);
 

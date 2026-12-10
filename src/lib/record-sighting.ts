@@ -107,6 +107,46 @@ export async function confirmSighting(input: {
   return true;
 }
 
+export type NotThereResult =
+  | { status: "recorded" }
+  | { status: "already_voted" }
+  | { status: "not_found" };
+
+/**
+ * "Not there": a vote that the spot is gone. Only votes made after the
+ * sighting's last confirmation count (see sightingState), and each person
+ * (signed-in user, else hashed IP) counts once until it is confirmed again.
+ */
+export async function markNotThere(input: {
+  sightingId: string;
+  userId?: string | null;
+  clientHash?: string | null;
+}): Promise<NotThereResult> {
+  const db = sql();
+  const voter = input.userId ?? input.clientHash ?? null;
+  const rows = (await db`
+    select s.id,
+      exists (
+        select 1 from reports r
+        where r.sighting_id = s.id
+          and r.kind = 'not_there'
+          and r.created_at > s.last_confirmed_at
+          and coalesce(r.user_id, r.client_hash) = ${voter}
+      ) as voted
+    from sightings s
+    where s.id = ${input.sightingId}
+      and s.last_confirmed_at > now() - interval '12 hours'
+  `) as { id: string; voted: boolean }[];
+  if (!rows[0]) return { status: "not_found" };
+  if (rows[0].voted) return { status: "already_voted" };
+
+  await db`
+    insert into reports (sighting_id, source, user_id, client_hash, kind)
+    values (${input.sightingId}, 'manual', ${input.userId ?? null}, ${input.clientHash ?? null}, 'not_there')
+  `;
+  return { status: "recorded" };
+}
+
 export async function recentReportCount(clientHash: string, minutes: number) {
   const rows = (await sql()`
     select count(*)::int as n from reports

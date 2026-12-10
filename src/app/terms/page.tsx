@@ -18,7 +18,8 @@ export default function TermsPage() {
         Alberta DOT Locations shows community reports and posts from public Facebook groups about
         where DOT / CVSE checks have been seen. It is not affiliated with Alberta Transportation, CVSE
         or any police service. Reports can be wrong, late or out of date. Pins grey out after 4 hours
-        without a new report and disappear after 12 hours.
+        without a new report and disappear after 12 hours. Anyone can mark a pin &ldquo;Not there&rdquo; (greys it
+        out) or &ldquo;Still there&rdquo; (turns it red again).
       </p>
 
       <h2 className="text-lg font-semibold">Use it safely and lawfully</h2>

@@ -12,7 +12,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
-import { timeAgo, type SightingState } from "@/lib/lifecycle";
+import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
 import type { Draft, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -29,6 +29,7 @@ type Props = {
   selected: Selection | null;
   onPick: (spot: Draft) => void;
   onConfirm: (id: string) => void;
+  onNotThere: (id: string) => void;
   pending: boolean;
 };
 
@@ -101,7 +102,7 @@ function FlyToSelected({ target }: { target: { lat: number; lng: number; key: nu
   return null;
 }
 
-export default function SightingsMap({ sightings, now, draft, focusKey, selected, onPick, onConfirm, pending }: Props) {
+export default function SightingsMap({ sightings, now, draft, focusKey, selected, onPick, onConfirm, onNotThere, pending }: Props) {
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
@@ -196,6 +197,7 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
               <p>
                 {open.confirmationCount} report{open.confirmationCount === 1 ? "" : "s"}
                 {open.lowConfidence ? " · location approximate" : ""}
+                {open.notThereVotes ? ` · ${notThereText(open.notThereVotes)}` : ""}
               </p>
               <p className="flex gap-3 pt-1">
                 <a
@@ -223,6 +225,14 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
                   className="underline disabled:opacity-50"
                 >
                   Still there
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onNotThere(open.id)}
+                  className="underline disabled:opacity-50"
+                >
+                  Not there
                 </button>
               </p>
             </div>

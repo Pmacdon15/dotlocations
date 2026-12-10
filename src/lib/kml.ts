@@ -9,6 +9,7 @@ type KmlSighting = {
   direction: string | null;
   lastConfirmedAt: string;
   confirmationCount: number;
+  notThereVotes?: number;
 };
 
 const escape = (s: string) =>
@@ -16,13 +17,15 @@ const escape = (s: string) =>
 
 export function buildKml(sightings: KmlSighting[], now: number): string {
   const placemarks = sightings
-    .map((s) => ({ ...s, state: sightingState(s.lastConfirmedAt, now) }))
+    .map((s) => ({ ...s, state: sightingState(s.lastConfirmedAt, now, s.notThereVotes) }))
     .filter((s) => s.state !== "gone")
     .map((s) => {
       const title = `${s.state === "unconfirmed" ? "(unconfirmed) " : ""}${
         s.label || s.road || "DOT sighting"
       }${s.direction ? ` ${s.direction}` : ""}`;
-      const detail = `Last confirmed ${timeAgo(s.lastConfirmedAt, now)} · ${s.confirmationCount} report(s)`;
+      const detail = `Last confirmed ${timeAgo(s.lastConfirmedAt, now)} · ${s.confirmationCount} report(s)${
+        s.notThereVotes ? ` · ${s.notThereVotes} said not there` : ""
+      }`;
       return `    <Placemark>
       <name>${escape(title)}</name>
       <description>${escape(detail)}</description>
