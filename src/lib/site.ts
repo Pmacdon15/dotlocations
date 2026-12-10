@@ -33,7 +33,7 @@ export type FaqItem = {
   answer: string;
 };
 
-export const HOME_FAQS: readonly FaqItem[] = [
+export const SITE_FAQS: readonly FaqItem[] = [
   {
     question: "How long do Alberta DOT and CVSE sightings stay on the map?",
     answer:

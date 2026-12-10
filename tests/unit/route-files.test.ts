@@ -130,7 +130,14 @@ const lineOf = (source: ts.SourceFile, node: ts.Node) =>
 describe("route files", () => {
   it("finds every page and layout", () => {
     const names = files.map((f) => f.name);
-    for (const name of ["layout.tsx", "page.tsx", "profile/page.tsx", "privacy/page.tsx", "terms/page.tsx"]) {
+    for (const name of [
+      "layout.tsx",
+      "page.tsx",
+      "faq/page.tsx",
+      "profile/page.tsx",
+      "privacy/page.tsx",
+      "terms/page.tsx",
+    ]) {
       expect(names).toContain(name.split("/").join(path.sep));
     }
   });

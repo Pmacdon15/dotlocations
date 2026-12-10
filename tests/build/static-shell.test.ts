@@ -83,7 +83,7 @@ describe.skipIf(!built && !process.env.REQUIRE_BUILD)("next build output", () =>
   const entryFor = (route: string) => manifest.routes[route] ?? manifest.dynamicRoutes[route];
 
   it("built the app's pages", () => {
-    for (const route of ["/", "/profile", "/privacy", "/terms"]) {
+    for (const route of ["/", "/faq", "/profile", "/privacy", "/terms"]) {
       expect(pages).toContain(route);
     }
   });
@@ -113,6 +113,7 @@ describe.skipIf(!built && !process.env.REQUIRE_BUILD)("next build output", () =>
   const mustBeStatic = pagesRequiringStatic();
 
   it("includes the root-layout canaries", () => {
+    expect(mustBeStatic).toContain("/faq");
     expect(mustBeStatic).toContain("/privacy");
     expect(mustBeStatic).toContain("/terms");
   });

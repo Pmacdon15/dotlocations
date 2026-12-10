@@ -8,8 +8,14 @@ import {
   createMemoryAiRateLimitStore,
 } from "@/lib/ai-bot-rate-limit";
 import { AI_BOT_CRAWL_DELAY_SECONDS, AI_BOT_HOURLY_LIMIT, AI_BOT_USER_AGENTS, matchAiBot } from "@/lib/ai-bots";
-import { buildBreadcrumbJsonLd, buildHomeJsonLd, buildSiteJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
-import { HOME_FAQS, SITE_URL } from "@/lib/site";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+  buildHomeJsonLd,
+  buildSiteJsonLd,
+  serializeJsonLd,
+} from "@/lib/seo-jsonld";
+import { SITE_FAQS, SITE_URL } from "@/lib/site";
 
 describe("AI bot detection", () => {
   it.each([
@@ -181,15 +187,19 @@ describe("robots.txt, manifest, and JSON-LD SEO", () => {
   it("builds valid Schema.org JSON-LD graphs and safely escapes <", () => {
     const site = buildSiteJsonLd();
     const home = buildHomeJsonLd();
+    const faq = buildFaqJsonLd();
     const crumbs = buildBreadcrumbJsonLd([
       { name: "Home", path: "/" },
-      { name: "Privacy Policy", path: "/privacy" },
+      { name: "FAQ", path: "/faq" },
     ]);
 
     expect(JSON.stringify(site)).toContain(SITE_URL);
     expect(JSON.stringify(home)).toContain(`${SITE_URL}/sightings.kml`);
-    expect(JSON.stringify(home)).toContain(HOME_FAQS[0].question);
-    expect(JSON.stringify(crumbs)).toContain(`${SITE_URL}/privacy`);
+    expect(JSON.stringify(home)).not.toContain("FAQPage");
+    expect(JSON.stringify(faq)).toContain("FAQPage");
+    expect(JSON.stringify(faq)).toContain(`${SITE_URL}/faq`);
+    expect(JSON.stringify(faq)).toContain(SITE_FAQS[0].question);
+    expect(JSON.stringify(crumbs)).toContain(`${SITE_URL}/faq`);
 
     const serialized = serializeJsonLd({ dangerous: "</script><script>alert(1)</script>" });
     expect(serialized).not.toContain("</script>");
