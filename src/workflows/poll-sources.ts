@@ -1,6 +1,7 @@
 import { sleep } from "workflow";
 import { SOURCES, type Source } from "@/lib/ingest/sources";
 import type { GroupPost } from "@/lib/ingest/scrapecreators";
+import type { Place } from "@/lib/ingest/geocode";
 
 /**
  * Polls every source about once an hour, `polls` times. The daily cron (works
@@ -137,7 +138,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
   // Opus reads direction and "just before" the way a person would; the
   // geocoder is the fallback when it can't place the post or errors.
-  let place = await locatePost(post.text ?? "", parsed).catch((err) => {
+  let place: Place | null = await locatePost(post.text ?? "", parsed).catch((err) => {
     console.warn(`[poll] ${sourceId}: locating post ${post.id} with Claude failed`, err);
     return null;
   });
