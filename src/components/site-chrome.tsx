@@ -2,7 +2,6 @@ import Link from "next/link";
 import { InstallAppLink } from "@/components/install-app";
 import { AuthControls } from "@/components/auth-controls";
 import { authEnabled } from "@/lib/auth-config";
-import { MAIN_GROUP } from "@/lib/ingest/sources";
 
 /** Remove this (and its use in the root layout) when the site goes live. */
 export function NotLiveBanner() {
@@ -45,9 +44,6 @@ export function SiteFooter() {
           Information only. We don&apos;t condone avoiding inspections; drivers are responsible for
           stopping when directed and following all traffic laws.
         </span>
-        <a href={MAIN_GROUP.groupUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
-          Facebook group
-        </a>
         <Link href="/terms" className="hover:underline">
           Terms of Service
         </Link>
