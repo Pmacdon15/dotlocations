@@ -265,6 +265,9 @@ function ReportForm({
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Your report is anonymous. If someone already reported this spot, yours restarts its timer.
       </p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Reports are for awareness, not for skipping inspections. Always stop when directed.
+      </p>
       <div className="mt-3 flex flex-wrap gap-3">
         <label className="text-sm">
           Direction

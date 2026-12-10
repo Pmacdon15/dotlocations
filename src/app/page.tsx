@@ -24,6 +24,10 @@ export default function HomePage() {
         &ldquo;Report a sighting near me&rdquo; or just tap the map, then drag the pin to the exact spot
         — no account or location sharing needed.
       </p>
+      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        For information only. We don&apos;t condone skipping or avoiding inspection stations or
+        scales. Stop when directed, obey all traffic laws, and keep your vehicle compliant.
+      </p>
 
       <Suspense fallback={<ExplorerSkeleton />}>
         <SightingsExplorer sightings={sightings} />
