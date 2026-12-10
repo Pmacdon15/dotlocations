@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
+import {
+  distanceMeters,
+  geolocationErrorMessage,
+  googleMapsUrl,
+  isInAlberta,
+  isInMapBounds,
+} from "@/lib/geo";
 import { mentionsAlbertaRoad } from "@/lib/ingest/prefilter";
 import { buildKml } from "@/lib/kml";
 import { ACTIVE_FOR_MS, VISIBLE_FOR_MS, sightingState, timeAgo } from "@/lib/lifecycle";
@@ -39,6 +45,19 @@ describe("geo", () => {
     expect(isInAlberta(53.5461, -113.4938)).toBe(true); // Edmonton
     expect(isInAlberta(52.1332, -106.67)).toBe(false); // Saskatoon
     expect(isInAlberta(49.2827, -123.1207)).toBe(false); // Vancouver
+  });
+  it("knows the padded map bounds", () => {
+    expect(isInMapBounds(51.0447, -114.0719)).toBe(true); // Calgary
+    expect(isInMapBounds(55.7596, -120.2377)).toBe(true); // Dawson Creek, BC (just over border)
+    expect(isInMapBounds(53.278, -109.99)).toBe(true); // Lloydminster, SK (border)
+    expect(isInMapBounds(43.6532, -79.3832)).toBe(false); // Toronto
+    expect(isInMapBounds(49.8951, -97.1384)).toBe(false); // Winnipeg
+  });
+  it("formats geolocation error messages", () => {
+    expect(geolocationErrorMessage(1)).toMatch(/blocked/i);
+    expect(geolocationErrorMessage(3)).toMatch(/timed out/i);
+    expect(geolocationErrorMessage(2)).toMatch(/couldn't find/i);
+    expect(geolocationErrorMessage(undefined)).toMatch(/couldn't find/i);
   });
   it("measures distance", () => {
     const d = distanceMeters({ lat: 51.0, lng: -114.0 }, { lat: 51.0045, lng: -114.0 });

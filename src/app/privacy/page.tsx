@@ -39,8 +39,10 @@ export default function PrivacyPage() {
 
       <h2 className="text-lg font-semibold">Location</h2>
       <p>
-        &quot;Report at my location&quot; asks your browser for your position once, only when you
-        tap it, and only the reported spot is saved.
+        Sharing your location is optional. Tapping &quot;My location&quot; on the map asks your
+        browser for your position only to show where you are and center the map — it stays in your
+        browser and is never sent to our servers. &quot;Report a sighting near me&quot; asks once
+        when you tap it, and only the spot you submit is saved.
       </p>
 
       <h2 className="text-lg font-semibold">Retention</h2>

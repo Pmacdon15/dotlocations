@@ -19,6 +19,8 @@ const SightingsMap = dynamic(() => import("./sightings-map"), {
 });
 
 export type Draft = { lat: number; lng: number };
+/** Client-only user position shown on the map when the user opts in. */
+export type UserLocation = { lat: number; lng: number; accuracy?: number };
 /** A sighting picked from the list; `key` changes on every pick so re-picking the same one still flies to it. */
 export type Selection = { id: string; key: number };
 /** A sighting whose pin is being moved with "Adjust location"; the blue draft pin is its new spot. */
@@ -30,6 +32,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [moving, setMoving] = useState<Moving | null>(null);
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -102,6 +105,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         setLocating(false);
         const spot = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         if (!isInAlberta(spot.lat, spot.lng)) return fallback("You don't seem to be in Alberta right now.");
+        setUserLocation({ ...spot, accuracy: pos.coords.accuracy });
         setDraft(spot);
         setFocusKey((k) => k + 1);
         setHint("Pin dropped at your location. Drag it to exactly where you saw them, or tap the map to move it.");
@@ -126,6 +130,8 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           draft={draft}
           focusKey={focusKey}
           selected={selected}
+          userLocation={userLocation}
+          onUserLocation={setUserLocation}
           onPick={(spot) => {
             setResult(null);
             if (isInAlberta(spot.lat, spot.lng)) {

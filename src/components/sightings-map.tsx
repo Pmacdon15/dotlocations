@@ -10,16 +10,24 @@ import {
   MapControl,
   useMap,
 } from "@vis.gl/react-google-maps";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
-import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
+import {
+  ALBERTA_CENTER,
+  MAP_BOUNDS,
+  geolocationErrorMessage,
+  googleMapsUrl,
+  isInMapBounds,
+} from "@/lib/geo";
 import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
-import type { Draft, Moving, Selection } from "./sightings-explorer";
+import type { Draft, Moving, Selection, UserLocation } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 /** Advanced markers need a Map ID. DEMO_MAP_ID works for development. */
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
+/** Zoom level used when focusing on the user's location (shows nearby highway corridors). */
+const USER_FOCUS_ZOOM = 12;
 
 type Props = {
   sightings: (Sighting & { state: SightingState })[];
@@ -31,6 +39,9 @@ type Props = {
   selected: Selection | null;
   /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
   moving: Moving | null;
+  /** Optional client-only user position shown as a blue dot on the map. */
+  userLocation: UserLocation | null;
+  onUserLocation: (loc: UserLocation | null) => void;
   onPick: (spot: Draft) => void;
   onConfirm: (id: string) => void;
   onNotThere: (id: string) => void;
@@ -81,6 +92,37 @@ function AlbertaOutline({ dark }: { dark: boolean }) {
   return null;
 }
 
+/** Subtle blue halo showing the browser's reported GPS accuracy radius. */
+function UserAccuracyCircle({ location }: { location: UserLocation }) {
+  const map = useMap();
+  const radius =
+    typeof location.accuracy === "number" &&
+    Number.isFinite(location.accuracy) &&
+    location.accuracy > 20 &&
+    location.accuracy <= 50_000
+      ? location.accuracy
+      : null;
+
+  useEffect(() => {
+    if (!map || radius === null) return;
+    const circle = new google.maps.Circle({
+      map,
+      center: { lat: location.lat, lng: location.lng },
+      radius,
+      clickable: false,
+      strokeColor: "#2563eb",
+      strokeOpacity: 0.35,
+      strokeWeight: 1,
+      fillColor: "#3b82f6",
+      fillOpacity: 0.12,
+      zIndex: 1,
+    });
+    return () => circle.setMap(null);
+  }, [map, location.lat, location.lng, radius]);
+
+  return null;
+}
+
 /** Google's live traffic layer (road colours). Not clickable, so markers and map clicks still work. */
 function TrafficLayer() {
   const map = useMap();
@@ -93,18 +135,121 @@ function TrafficLayer() {
   return null;
 }
 
-/** A small on-map button to turn the traffic layer on or off. */
-function TrafficToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+function LocateIcon({ active, locating }: { active: boolean; locating: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className={`h-4 w-4 shrink-0 ${
+        locating
+          ? "motion-safe:animate-pulse text-blue-600"
+          : active
+            ? "text-blue-600"
+            : "text-slate-700"
+      }`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="3" fill={active ? "currentColor" : "none"} />
+      <circle cx="12" cy="12" r="7" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </svg>
+  );
+}
+
+/** On-map controls for toggling traffic and optionally locating & focusing on the user. */
+function MapToolbar({
+  traffic,
+  onToggleTraffic,
+  located,
+  locating,
+  locateError,
+  onLocate,
+  onClearLocation,
+  onDismissError,
+}: {
+  traffic: boolean;
+  onToggleTraffic: () => void;
+  located: boolean;
+  locating: boolean;
+  locateError: string | null;
+  onLocate: () => void;
+  onClearLocation: () => void;
+  onDismissError: () => void;
+}) {
   return (
     <MapControl position={ControlPosition.TOP_LEFT}>
-      <button
-        type="button"
-        aria-pressed={on}
-        onClick={onToggle}
-        className="m-2.5 rounded-sm bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-md hover:bg-slate-100"
-      >
-        Traffic: {on ? "On" : "Off"}
-      </button>
+      <div className="m-2.5 flex flex-col items-start gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={traffic}
+            onClick={onToggleTraffic}
+            className="rounded-sm bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-md hover:bg-slate-100"
+          >
+            Traffic: {traffic ? "On" : "Off"}
+          </button>
+
+          <div className="flex items-stretch overflow-hidden rounded-sm bg-white shadow-md">
+            <button
+              type="button"
+              disabled={locating}
+              onClick={onLocate}
+              title={located ? "Re-center on my location" : "Show and focus on my location"}
+              aria-label={located ? "Re-center on my location" : "Find and focus on my location"}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-100 disabled:opacity-60"
+            >
+              <LocateIcon active={located} locating={locating} />
+              <span>{locating ? "Locating…" : "My location"}</span>
+            </button>
+            {located ? (
+              <button
+                type="button"
+                onClick={onClearLocation}
+                title="Hide my location"
+                aria-label="Hide my location"
+                className="border-l border-slate-200 px-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true" className="h-3.5 w-3.5">
+                  <path
+                    d="M5 5l10 10M15 5L5 15"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {locateError ? (
+          <div
+            role="status"
+            className="flex max-w-xs items-start gap-2 rounded-sm bg-white px-3 py-1.5 text-xs text-slate-900 shadow-md"
+          >
+            <span className="flex-1">{locateError}</span>
+            <button
+              type="button"
+              onClick={onDismissError}
+              aria-label="Dismiss location notice"
+              className="shrink-0 rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" className="h-3.5 w-3.5">
+                <path
+                  d="M5 5l10 10M15 5L5 15"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+        ) : null}
+      </div>
     </MapControl>
   );
 }
@@ -117,6 +262,19 @@ function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number
     map.panTo(draft);
     if ((map.getZoom() ?? 0) < 14) map.setZoom(14);
     // Only react to explicit focus requests, not to every drag of the pin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusKey]);
+  return null;
+}
+
+/** Pans and zooms to the user's location whenever focusKey changes. */
+function FlyToUser({ location, focusKey }: { location: UserLocation | null; focusKey: number }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !location || focusKey === 0) return;
+    map.panTo({ lat: location.lat, lng: location.lng });
+    if ((map.getZoom() ?? 0) < USER_FOCUS_ZOOM) map.setZoom(USER_FOCUS_ZOOM);
+    // Only react to explicit focus requests, not passive location updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, focusKey]);
   return null;
@@ -142,6 +300,8 @@ export default function SightingsMap({
   focusKey,
   selected,
   moving,
+  userLocation,
+  onUserLocation,
   onPick,
   onConfirm,
   onNotThere,
@@ -151,6 +311,58 @@ export default function SightingsMap({
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
   const [traffic, setTraffic] = useState(true);
+  const [locatingUser, setLocatingUser] = useState(false);
+  const [locateError, setLocateError] = useState<string | null>(null);
+  const [userFocusKey, setUserFocusKey] = useState(0);
+  const locateReqRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      locateReqRef.current += 1;
+    };
+  }, []);
+
+  function locateMe() {
+    setLocateError(null);
+    if (userLocation) setUserFocusKey((k) => k + 1);
+    if (!navigator.geolocation) {
+      setLocateError("Your browser can't share its location.");
+      return;
+    }
+    const reqId = ++locateReqRef.current;
+    setLocatingUser(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (reqId !== locateReqRef.current) return;
+        setLocatingUser(false);
+        const spot: UserLocation = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+        };
+        if (!isInMapBounds(spot.lat, spot.lng)) {
+          setLocateError("You appear to be outside the Alberta map area.");
+          return;
+        }
+        onUserLocation(spot);
+        setUserFocusKey((k) => k + 1);
+      },
+      (err) => {
+        if (reqId !== locateReqRef.current) return;
+        setLocatingUser(false);
+        setLocateError(geolocationErrorMessage(err.code));
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 15_000 },
+    );
+  }
+
+  function clearUserLocation() {
+    locateReqRef.current += 1;
+    setLocatingUser(false);
+    setLocateError(null);
+    onUserLocation(null);
+  }
+
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
   const [seenKey, setSeenKey] = useState<number | null>(null);
   if (selected && selected.key !== seenKey) {
@@ -182,14 +394,7 @@ export default function SightingsMap({
         streetViewControl={false}
         mapTypeControl={false}
         colorScheme={dark ? ColorScheme.DARK : ColorScheme.LIGHT}
-        restriction={{
-          latLngBounds: {
-            south: ALBERTA_BOUNDS.south - 2,
-            north: ALBERTA_BOUNDS.north + 2,
-            west: ALBERTA_BOUNDS.west - 4,
-            east: ALBERTA_BOUNDS.east + 4,
-          },
-        }}
+        restriction={{ latLngBounds: MAP_BOUNDS }}
         onClick={(e) => {
           const ll = e.detail.latLng;
           if (!ll) return;
@@ -199,9 +404,41 @@ export default function SightingsMap({
       >
         <AlbertaOutline dark={dark} />
         {traffic ? <TrafficLayer /> : null}
-        <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} />
+        <MapToolbar
+          traffic={traffic}
+          onToggleTraffic={() => setTraffic((t) => !t)}
+          located={userLocation !== null}
+          locating={locatingUser}
+          locateError={locateError}
+          onLocate={locateMe}
+          onClearLocation={clearUserLocation}
+          onDismissError={() => setLocateError(null)}
+        />
         <FlyToDraft draft={draft} focusKey={focusKey} />
+        <FlyToUser location={userLocation} focusKey={userFocusKey} />
         <FlyToSelected target={flyTarget} />
+
+        {userLocation ? (
+          <>
+            <UserAccuracyCircle location={userLocation} />
+            <AdvancedMarker
+              position={{ lat: userLocation.lat, lng: userLocation.lng }}
+              title="Your location"
+              anchorLeft="-50%"
+              anchorTop="-50%"
+              clickable={false}
+              zIndex={500}
+            >
+              <span
+                className="relative flex h-5 w-5 items-center justify-center"
+                aria-label="Your location"
+              >
+                <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-blue-400/75" />
+                <span className="relative inline-flex h-4 w-4 rounded-full border-2 border-white bg-blue-600 shadow-md" />
+              </span>
+            </AdvancedMarker>
+          </>
+        ) : null}
 
         {sightings.map((s) => {
           const active = s.state === "active";
