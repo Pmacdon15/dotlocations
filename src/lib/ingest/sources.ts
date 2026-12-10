@@ -408,6 +408,98 @@ export function enabledFacebookGroups(sources: Source[] = SOURCES): FacebookGrou
   return enabledSources(sources).filter((s): s is FacebookGroupSource => s.kind === "facebook-group");
 }
 
+/** Public web URL where someone can browse the feed or search we monitor for `source`. */
+export function sourceBrowseUrl(source: Source): string {
+  switch (source.kind) {
+    case "facebook-group":
+      return source.groupUrl;
+    case "reddit-subreddit-search": {
+      const url = new URL(`https://www.reddit.com/r/${encodeURIComponent(source.subreddit)}/search/`);
+      url.searchParams.set("q", source.query);
+      url.searchParams.set("restrict_sr", "1");
+      url.searchParams.set("sort", "new");
+      return url.toString();
+    }
+    case "x-search": {
+      const url = new URL("https://x.com/search");
+      url.searchParams.set("q", source.query);
+      url.searchParams.set("f", "live");
+      return url.toString();
+    }
+    case "instagram-hashtag": {
+      const tag = source.hashtag.replace(/^#+/, "");
+      return `https://www.instagram.com/explore/tags/${encodeURIComponent(tag)}/`;
+    }
+    case "threads-search": {
+      const url = new URL("https://www.threads.com/search");
+      url.searchParams.set("q", source.query);
+      return url.toString();
+    }
+    case "bluesky-search": {
+      const query = source.query.replace(/^site:\S+\s*/i, "").trim();
+      const url = new URL("https://bsky.app/search");
+      url.searchParams.set("q", query || source.query);
+      return url.toString();
+    }
+    case "tiktok-search": {
+      const url = new URL("https://www.tiktok.com/search");
+      url.searchParams.set("q", source.query);
+      return url.toString();
+    }
+  }
+}
+
+export type MonitoredSourceLink = {
+  id: string;
+  label: string;
+  name: string;
+  href: string;
+  platform: SourcePlatform;
+  platformLabel: string;
+};
+
+export type MonitoredSourceGroup = {
+  platform: SourcePlatform;
+  platformLabel: string;
+  sources: MonitoredSourceLink[];
+};
+
+function shortSourceLabel(source: Source): string {
+  const platformLabel = PLATFORM_LABELS[source.platform];
+  for (const prefix of [`${platformLabel} — `, `${platformLabel} - `, `${platformLabel} `]) {
+    if (source.name.startsWith(prefix)) {
+      const trimmed = source.name.slice(prefix.length).trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return source.name;
+}
+
+/**
+ * Enabled social sources grouped by platform (in priority order of first
+ * appearance in `sources`), each with a direct public link.
+ */
+export function enabledSourcesByPlatform(sources: Source[] = SOURCES): MonitoredSourceGroup[] {
+  const groups = new Map<SourcePlatform, MonitoredSourceGroup>();
+  for (const source of enabledSources(sources)) {
+    const platformLabel = PLATFORM_LABELS[source.platform];
+    let group = groups.get(source.platform);
+    if (!group) {
+      group = { platform: source.platform, platformLabel, sources: [] };
+      groups.set(source.platform, group);
+    }
+    group.sources.push({
+      id: source.id,
+      label: shortSourceLabel(source),
+      name: source.name,
+      href: sourceBrowseUrl(source),
+      platform: source.platform,
+      platformLabel,
+    });
+  }
+  return Array.from(groups.values());
+}
+
 export function sourceById(id: string | null | undefined, sources: Source[] = SOURCES): Source | undefined {
   return id ? sources.find((s) => s.id === id) : undefined;
 }

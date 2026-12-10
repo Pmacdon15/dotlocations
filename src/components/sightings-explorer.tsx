@@ -8,7 +8,6 @@ import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
 import { DIRECTIONS, type Direction, distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
-import { enabledFacebookGroups } from "@/lib/ingest/sources";
 import { notThereText, sightingState, timeAgo } from "@/lib/lifecycle";
 import type { LocationSuggestion } from "@/lib/location-search";
 import { MOVE_RULES } from "@/lib/move-rules";
@@ -21,9 +20,8 @@ import {
   summarizeNearby,
 } from "@/lib/nearby";
 import { LocationSearch, type VisibleSighting } from "./location-search";
+import { MonitoredSources } from "./monitored-sources";
 import { useNow } from "./use-now";
-
-const GROUPS = enabledFacebookGroups();
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
@@ -350,56 +348,42 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         />
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold">Current sightings</h2>
-          {focusSpot && visible.length > 1 ? (
-            <div
-              role="group"
-              aria-label="Sort sightings"
-              className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">Current sightings</h2>
+        {focusSpot && visible.length > 1 ? (
+          <div
+            role="group"
+            aria-label="Sort sightings"
+            className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+          >
+            <button
+              type="button"
+              aria-pressed={sortBy === "nearest"}
+              onClick={() => setSortBy("nearest")}
+              className={`rounded px-2 py-1 font-medium ${
+                sortBy === "nearest"
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
             >
-              <button
-                type="button"
-                aria-pressed={sortBy === "nearest"}
-                onClick={() => setSortBy("nearest")}
-                className={`rounded px-2 py-1 font-medium ${
-                  sortBy === "nearest"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                }`}
-              >
-                Nearest
-              </button>
-              <button
-                type="button"
-                aria-pressed={sortBy === "recent"}
-                onClick={() => setSortBy("recent")}
-                className={`rounded px-2 py-1 font-medium ${
-                  sortBy === "recent"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                }`}
-              >
-                Most recent
-              </button>
-            </div>
-          ) : null}
-        </div>
-        <span className="flex flex-wrap gap-x-3 gap-y-1">
-          {GROUPS.map((g) => (
-            <a
-              key={g.id}
-              href={g.groupUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+              Nearest
+            </button>
+            <button
+              type="button"
+              aria-pressed={sortBy === "recent"}
+              onClick={() => setSortBy("recent")}
+              className={`rounded px-2 py-1 font-medium ${
+                sortBy === "recent"
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+              }`}
             >
-              {g.name} on Facebook
-            </a>
-          ))}
-        </span>
+              Most recent
+            </button>
+          </div>
+        ) : null}
       </div>
+      <MonitoredSources />
       {orderedSightings.length === 0 ? (
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           {loadFailed ? "Sightings are temporarily unavailable." : "Nothing reported in the last 12 hours."}

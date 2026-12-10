@@ -3,12 +3,14 @@ import {
   DEFAULT_MIN_CONFIDENCE,
   enabledFacebookGroups,
   enabledSources,
+  enabledSourcesByPlatform,
   facebookLinkFor,
   isAcceptedSighting,
   MAIN_GROUP,
   SOURCES,
   type Source,
   shouldPollSource,
+  sourceBrowseUrl,
   sourceById,
   sourceLinkFor,
 } from "@/lib/ingest/sources";
@@ -184,5 +186,72 @@ describe("isAcceptedSighting", () => {
     expect(sourceById("fb-ask-the-dot")?.minConfidence).toBeGreaterThan(
       MAIN_GROUP.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
     );
+  });
+});
+
+describe("sourceBrowseUrl", () => {
+  it("builds a valid https URL for every configured source", () => {
+    for (const source of SOURCES) {
+      const url = new URL(sourceBrowseUrl(source));
+      expect(url.protocol).toBe("https:");
+    }
+  });
+
+  it("produces the expected platform-specific destinations", () => {
+    expect(sourceBrowseUrl(sourceById("fb-alberta-dot-sting-locations")!)).toBe(
+      "https://www.facebook.com/groups/976539117196331/",
+    );
+
+    const reddit = new URL(sourceBrowseUrl(sourceById("reddit-calgary")!));
+    expect(reddit.origin).toBe("https://www.reddit.com");
+    expect(reddit.pathname).toBe("/r/Calgary/search/");
+    expect(reddit.searchParams.get("restrict_sr")).toBe("1");
+    expect(reddit.searchParams.get("sort")).toBe("new");
+    expect(reddit.searchParams.get("q")).toContain("DOT");
+
+    const x = new URL(sourceBrowseUrl(sourceById("x-alberta-dot")!));
+    expect(x.origin).toBe("https://x.com");
+    expect(x.pathname).toBe("/search");
+    expect(x.searchParams.get("f")).toBe("live");
+    expect(x.searchParams.get("q")).toContain("Alberta DOT");
+
+    expect(sourceBrowseUrl(sourceById("ig-hashtag-yyctraffic")!)).toBe(
+      "https://www.instagram.com/explore/tags/YYCtraffic/",
+    );
+
+    const threads = new URL(sourceBrowseUrl(sourceById("threads-alberta-dot")!));
+    expect(threads.origin).toBe("https://www.threads.com");
+    expect(threads.pathname).toBe("/search");
+    expect(threads.searchParams.get("q")).toBe("Alberta DOT");
+
+    const bsky = new URL(sourceBrowseUrl(sourceById("bsky-alberta-dot")!));
+    expect(bsky.origin).toBe("https://bsky.app");
+    expect(bsky.pathname).toBe("/search");
+    expect(bsky.searchParams.get("q")).not.toContain("site:");
+
+    const tiktok = new URL(sourceBrowseUrl(sourceById("tiktok-alberta-dot")!));
+    expect(tiktok.origin).toBe("https://www.tiktok.com");
+    expect(tiktok.pathname).toBe("/search");
+    expect(tiktok.searchParams.get("q")).toBe("Alberta DOT");
+  });
+});
+
+describe("enabledSourcesByPlatform", () => {
+  it("groups only enabled sources by platform in priority order with concise labels", () => {
+    const groups = enabledSourcesByPlatform();
+    expect(groups.map((g) => g.platform)).toEqual(["facebook", "reddit", "x", "instagram", "threads", "tiktok"]);
+
+    const allGroupedIds = groups.flatMap((g) => g.sources.map((s) => s.id));
+    expect(allGroupedIds.length).toBe(enabledSources().length);
+    expect(new Set(allGroupedIds)).toEqual(new Set(enabledSources().map((s) => s.id)));
+
+    const fb = groups.find((g) => g.platform === "facebook")!;
+    expect(fb.sources.map((s) => s.label)).toEqual(["Alberta DOT Sting Locations", "Ask the D.O.T."]);
+
+    const ig = groups.find((g) => g.platform === "instagram")!;
+    expect(ig.sources.map((s) => s.label)).toEqual(["#YYCtraffic", "#YEGtraffic"]);
+
+    const threads = groups.find((g) => g.platform === "threads")!;
+    expect(threads.sources.map((s) => s.label)).toEqual(["Alberta DOT", "DOT sting", "#YYCtraffic", "#YEGtraffic"]);
   });
 });
