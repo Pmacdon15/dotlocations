@@ -273,7 +273,8 @@ export const SOURCES: Source[] = [
     datePosted: "last-day",
     postsPerPoll: 10,
     everyPolls: 2,
-    enabled: true,
+    enabled: false,
+    note: "ScrapeCreators returns 404 (no results) on every poll; it added nothing.",
   },
   {
     id: "ig-hashtag-yyctraffic",
@@ -307,7 +308,8 @@ export const SOURCES: Source[] = [
     postsPerPoll: 10,
     everyPolls: 2,
     requireAlbertaContext: true,
-    enabled: true,
+    enabled: false,
+    note: "ScrapeCreators returns 404 (no results) on every poll; it added nothing.",
   },
 
   // Threads (lower signal)
@@ -365,7 +367,8 @@ export const SOURCES: Source[] = [
     postsPerPoll: 10,
     everyPolls: 2,
     requireAlbertaContext: true,
-    enabled: true,
+    enabled: false,
+    note: "ScrapeCreators returns 404 (no results) on every poll; it added nothing.",
   },
 
   // TikTok (lowest priority — usually posted after the fact)
