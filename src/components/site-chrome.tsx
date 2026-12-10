@@ -41,6 +41,10 @@ export function SiteFooter() {
     <footer className="border-t border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-500 dark:text-slate-400">
       <div className="mx-auto flex max-w-5xl flex-wrap gap-x-4 gap-y-1 px-4 py-4">
         <span>Reports are anonymous. Not affiliated with Alberta Transportation or CVSE.</span>
+        <span>
+          Information only. We don&apos;t condone avoiding inspections; drivers are responsible for
+          stopping when directed and following all traffic laws.
+        </span>
         <a href={MAIN_GROUP.groupUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
           Facebook group
         </a>
