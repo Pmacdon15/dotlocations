@@ -4,10 +4,12 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { use, useRef, useState, useTransition } from "react";
 import { confirmStillThere, reportSighting, type ActionResult } from "@/app/actions";
+import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
 import { MAIN_GROUP } from "@/lib/ingest/sources";
-import { DIRECTIONS, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
+import { DIRECTIONS, distanceMeters, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
+import { MOVE_RULES } from "@/lib/move-rules";
 import { sightingState, timeAgo } from "@/lib/lifecycle";
 import { useNow } from "./use-now";
 
@@ -19,12 +21,15 @@ const SightingsMap = dynamic(() => import("./sightings-map"), {
 export type Draft = { lat: number; lng: number };
 /** A sighting picked from the list; `key` changes on every pick so re-picking the same one still flies to it. */
 export type Selection = { id: string; key: number };
+/** A sighting whose pin is being moved with "Adjust location"; the blue draft pin is its new spot. */
+export type Moving = { id: string; name: string; from: Draft };
 
 export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: Promise<Fallible<Sighting[]>> }) {
   const { data: all, failed: loadFailed } = use(sightingsPromise);
   const now = useNow();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [moving, setMoving] = useState<Moving | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -43,6 +48,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
       setResult(res);
       if (res.ok) {
         setDraft(null);
+        setMoving(null);
         setHint(null);
         router.refresh();
       }
@@ -52,8 +58,30 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   /** Focuses the map on a sighting from the list and opens its popup. */
   function showOnMap(id: string) {
     setSelected((prev) => ({ id, key: (prev?.key ?? 0) + 1 }));
+    scrollToMap();
+  }
+
+  function scrollToMap() {
     const el = mapRef.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /** "Adjust location": puts a draggable pin on the sighting so it can be moved to the right spot. */
+  function startAdjust(s: Sighting) {
+    setResult(null);
+    setSelected(null);
+    const from = { lat: s.lat, lng: s.lng };
+    setMoving({ id: s.id, name: sightingName(s), from });
+    setDraft(from);
+    setFocusKey((k) => k + 1);
+    setHint("Drag the pin to where it really is, or tap the map there. Then save below.");
+    scrollToMap();
+  }
+
+  function cancelDraft() {
+    setDraft(null);
+    setMoving(null);
+    setHint(null);
   }
 
   /**
@@ -62,6 +90,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
    */
   function startReport() {
     setResult(null);
+    setMoving(null);
     const fallback = (why: string) => {
       setLocating(false);
       setHint(`${why} No problem — tap the map where you saw it, then drag the pin to the exact spot.`);
@@ -101,10 +130,19 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
             setResult(null);
             if (isInAlberta(spot.lat, spot.lng)) {
               setDraft(spot);
-              setHint("Drag the blue pin to fine-tune the spot, then send your report below.");
+              setHint(
+                moving
+                  ? "Drag the pin to fine-tune the spot, then save below."
+                  : "Drag the blue pin to fine-tune the spot, then send your report below.",
+              );
             } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
           }}
+          moving={moving}
           onConfirm={(id) => run(() => confirmStillThere(id))}
+          onAdjust={(id) => {
+            const s = visible.find((v) => v.id === id);
+            if (s) startAdjust(s);
+          }}
           pending={pending}
         />
       </div>
@@ -133,14 +171,19 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         </p>
       ) : null}
 
-      {draft ? (
+      {draft && moving ? (
+        <MoveForm
+          moving={moving}
+          draft={draft}
+          pending={pending}
+          onCancel={cancelDraft}
+          onSave={() => run(() => adjustSightingLocation({ sightingId: moving.id, ...draft }))}
+        />
+      ) : draft ? (
         <ReportForm
           draft={draft}
           pending={pending}
-          onCancel={() => {
-            setDraft(null);
-            setHint(null);
-          }}
+          onCancel={cancelDraft}
           onSubmit={(direction, note) =>
             run(() => reportSighting({ ...draft, direction, note: note || null }))
           }
@@ -187,8 +230,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     title="Show on the map"
                     className="text-left font-medium hover:underline focus-visible:underline"
                   >
-                    {s.label || s.road || "Reported location"}
-                    {s.direction ? ` · ${s.direction}` : ""}
+                    {sightingName(s)}
                   </button>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
@@ -226,11 +268,71 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                   Still there
                 </button>
               </div>
+              <button
+                type="button"
+                onClick={() => startAdjust(s)}
+                className="mt-2 text-xs text-slate-600 underline hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              >
+                Wrong spot? Adjust location
+              </button>
             </li>
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function sightingName(s: Pick<Sighting, "label" | "road" | "direction">): string {
+  return `${s.label || s.road || "Reported location"}${s.direction ? ` · ${s.direction}` : ""}`;
+}
+
+function MoveForm({
+  moving,
+  draft,
+  pending,
+  onSave,
+  onCancel,
+}: {
+  moving: Moving;
+  draft: Draft;
+  pending: boolean;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const km = distanceMeters(moving.from, draft) / 1000;
+  const unchanged = km * 1000 < MOVE_RULES.minDistanceM;
+  return (
+    <form
+      className="mt-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave();
+      }}
+    >
+      <p className="text-sm font-medium">Adjust location: {moving.name}</p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        {unchanged
+          ? "Drag the blue pin on the map, or tap where it really is."
+          : `New spot is ${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from the old one.`}
+      </p>
+      <p className="text-xs text-slate-500 dark:text-slate-400">
+        Moves are anonymous and logged so mistakes can be undone. This doesn&apos;t restart the timer; use
+        &quot;Still there&quot; for that.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="submit"
+          disabled={pending || unchanged}
+          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          {pending ? "Saving…" : "Save new location"}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

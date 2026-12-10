@@ -38,5 +38,19 @@ CREATE TABLE ingested_posts (
   PRIMARY KEY (source_id, post_id)
 );
 
+CREATE TABLE sighting_moves (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sighting_id uuid NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
+  from_lat double precision NOT NULL,
+  from_lng double precision NOT NULL,
+  to_lat double precision NOT NULL,
+  to_lng double precision NOT NULL,
+  user_id text,        -- Clerk user id, only when signed in; never shown publicly
+  client_hash text,    -- salted hash of the IP, for rate limiting only
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX sighting_moves_sighting_idx ON sighting_moves (sighting_id, created_at DESC);
+CREATE INDEX sighting_moves_client_idx ON sighting_moves (client_hash, created_at DESC);
+
 -- Changes to an existing database go in db/migrations/ (numbered, idempotent),
 -- and are also folded into the CREATE statements above.
