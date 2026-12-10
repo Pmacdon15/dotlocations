@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closestPoint, expandRoad, geocodeInAlberta, hitPoints, splitIntersection } from "@/lib/ingest/geocode";
+import { closestPoint, expandRoad, geocodeInAlberta, roadMatches, splitIntersection } from "@/lib/ingest/geocode";
 
 describe("splitIntersection", () => {
   it("splits roads from the area", () =>
@@ -29,16 +29,24 @@ describe("expandRoad", () => {
   });
 });
 
-describe("hitPoints / closestPoint", () => {
-  it("reads nested GeoJSON as lat/lng", () =>
-    expect(hitPoints({ lat: "0", lon: "0", display_name: "", geojson: { type: "MultiLineString", coordinates: [[[-114, 51], [-114.1, 51.1]]] } })).toEqual([
-      { lat: 51, lng: -114 },
-      { lat: 51.1, lng: -114.1 },
-    ]));
+describe("roadMatches", () => {
+  it("matches named roads by prefix", () => {
+    expect(roadMatches("Glenmore Trail", { name: "Glenmore Trail SW" })).toBe(true);
+    expect(roadMatches("Glenmore Trail", { name: "Glenmore Trail" })).toBe(true);
+    expect(roadMatches("Glenmore Trail", { name: "Glenmore Trailway" })).toBe(false);
+    expect(roadMatches("Stoney Trail", { name: "Glenmore Trail" })).toBe(false);
+  });
 
-  it("falls back to the centre", () =>
-    expect(hitPoints({ lat: "51", lon: "-114", display_name: "" })).toEqual([{ lat: 51, lng: -114 }]));
+  it("matches highways by ref or name, not lookalike numbers", () => {
+    expect(roadMatches("Highway 63", { ref: "63" })).toBe(true);
+    expect(roadMatches("Highway 63", { ref: "AB 63;AB 55" })).toBe(true);
+    expect(roadMatches("Highway 2", { name: "Highway 2" })).toBe(true);
+    expect(roadMatches("Highway 2", { ref: "22" })).toBe(false);
+    expect(roadMatches("Highway 2", { ref: "2A" })).toBe(false);
+  });
+});
 
+describe("closestPoint", () => {
   it("finds the closest pair's midpoint", () => {
     const r = closestPoint([{ lat: 51, lng: -114 }, { lat: 51, lng: -114.2 }], [{ lat: 51.001, lng: -114.2 }, { lat: 52, lng: -114 }]);
     expect(r?.lat).toBeCloseTo(51.0005);
@@ -50,7 +58,7 @@ describe("hitPoints / closestPoint", () => {
 describe("geocodeInAlberta", () => {
   const fetchMock = vi.fn();
   const json = (body: unknown) => new Response(JSON.stringify(body));
-  const line = (coords: [number, number][]) => ({ lat: "0", lon: "0", display_name: "road", category: "highway", geojson: { type: "LineString", coordinates: coords } });
+  const way = (name: string, coords: [number, number][]) => ({ tags: { highway: "motorway", name }, geometry: coords.map(([lon, lat]) => ({ lat, lon })) });
   const run = async <T>(p: Promise<T>) => {
     await vi.runAllTimersAsync();
     return p;
@@ -69,22 +77,29 @@ describe("geocodeInAlberta", () => {
   it("pins where two roads meet near the town", async () => {
     fetchMock
       .mockResolvedValueOnce(json([{ lat: "51.05", lon: "-114.07", display_name: "Calgary", category: "place" }]))
-      .mockResolvedValueOnce(json([line([[-114.3, 50.99], [-114.21, 50.99], [-114.1, 50.99]])]))
-      .mockResolvedValueOnce(json([line([[-114.21, 50.95], [-114.211, 50.9905], [-114.21, 51.05]])]));
+      .mockResolvedValueOnce(
+        json({
+          elements: [
+            way("Glenmore Trail SW", [[-114.3, 50.99], [-114.21, 50.99], [-114.1, 50.99]]),
+            way("Stoney Trail SW", [[-114.21, 50.95], [-114.211, 50.9905], [-114.21, 51.05]]),
+          ],
+        }),
+      );
     const place = await run(geocodeInAlberta("Glenmore Trail & Stoney Trail, Calgary, Alberta"));
     expect(place).toMatchObject({ precise: true });
     expect(place!.lat).toBeCloseTo(50.99, 2);
     expect(place!.lng).toBeCloseTo(-114.21, 2);
-    const urls = fetchMock.mock.calls.map(([u]) => new URL(u as string));
-    expect(urls[1].searchParams.get("q")).toBe("Glenmore Trail, Alberta");
-    expect(urls[1].searchParams.get("polygon_geojson")).toBe("1");
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain("overpass");
+    const query = new URLSearchParams(init.body as URLSearchParams).get("data")!;
+    expect(query).toContain('[~"^name$"~"^Glenmore Trail([^A-Za-z]|$)",i]');
+    expect(query).toContain("(50.7500,-114.5200,51.3500,-113.6200)");
   });
 
-  it("falls back to the cross street, not precise, when roads don't meet", async () => {
+  it("falls back to the cross street, not precise, when the roads aren't found meeting", async () => {
     fetchMock
       .mockResolvedValueOnce(json([{ lat: "51.05", lon: "-114.07", display_name: "Calgary", category: "place" }]))
-      .mockResolvedValueOnce(json([line([[-114.3, 50.9], [-114.1, 50.9]])]))
-      .mockResolvedValueOnce(json([line([[-114.0, 51.2], [-113.9, 51.2]])]))
+      .mockResolvedValueOnce(json({ elements: [] }))
       .mockResolvedValueOnce(json([])) // whole query
       .mockResolvedValueOnce(json([{ lat: "51.1", lon: "-114.2", display_name: "Stoney Trail", category: "highway" }]));
     expect(await run(geocodeInAlberta("Glenmore Trail & Stoney Trail, Calgary, Alberta"))).toMatchObject({

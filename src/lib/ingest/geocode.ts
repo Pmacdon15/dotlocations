@@ -10,13 +10,7 @@ export type Place = {
 
 type Box = { west: number; north: number; east: number; south: number };
 type LatLng = { lat: number; lng: number };
-type Hit = {
-  lat: string;
-  lon: string;
-  display_name: string;
-  category?: string;
-  geojson?: { type: string; coordinates: unknown };
-};
+type Hit = { lat: string; lon: string; display_name: string; category?: string };
 
 /** Two roads whose closest points are further apart than this don't meet. */
 const MAX_INTERSECTION_GAP_M = 1500;
@@ -32,7 +26,8 @@ const INTERSECTION = /^(.+?)\s+(?:&|and|at|@|\/)\s+(.+)$/i;
  *
  * Nominatim can't resolve intersections ("Glenmore Trail & Stoney Trail,
  * Calgary") — it finds nothing, or only the town. So for "A & B, Town" it
- * looks up both roads near the town and pins the point where they meet,
+ * finds the town, asks OpenStreetMap's Overpass API for both roads' ways near
+ * it, and pins the point where they come closest,
  * falling back to one road or the town (marked not precise).
  */
 export async function geocodeInAlberta(query: string): Promise<Place | null> {
@@ -86,12 +81,70 @@ async function findIntersection(a: string, b: string, area: string): Promise<Pla
       east: lng + TOWN_BOX_DEG.lng,
     };
   }
-  const roadA = (await search(`${a}, Alberta`, box, 20, true)).flatMap(hitPoints);
-  if (roadA.length === 0) return null;
-  const roadB = (await search(`${b}, Alberta`, box, 20, true)).flatMap(hitPoints);
-  const meet = closestPoint(roadA, roadB);
+  let ways: Way[];
+  try {
+    ways = await overpassWaysNear(a, b, box);
+  } catch (err) {
+    // Overpass is a shared free service; when it's busy, fall back to Nominatim.
+    console.warn("[geocode] Overpass failed", err);
+    return null;
+  }
+  const meet = closestPoint(
+    ways.filter((w) => roadMatches(a, w.tags)).flatMap((w) => w.geometry),
+    ways.filter((w) => roadMatches(b, w.tags)).flatMap((w) => w.geometry),
+  );
   if (!meet || meet.gap > MAX_INTERSECTION_GAP_M || !isInAlberta(meet.lat, meet.lng)) return null;
   return { lat: meet.lat, lng: meet.lng, displayName: `${a} & ${b}${area ? `, ${area}` : ""}`, precise: true };
+}
+
+type Way = { tags: Record<string, string>; geometry: LatLng[] };
+
+/** Ways of each road that pass within the max gap of the other road (OpenStreetMap Overpass API). */
+async function overpassWaysNear(a: string, b: string, box: Box): Promise<Way[]> {
+  const bbox = [box.south, box.west, box.north, box.east].map((n) => n.toFixed(4)).join(",");
+  const data = `[out:json][timeout:25];
+way["highway"]${overpassFilter(a)}(${bbox})->.a;
+way["highway"]${overpassFilter(b)}(${bbox})->.b;
+(way.a(around.b:${MAX_INTERSECTION_GAP_M});way.b(around.a:${MAX_INTERSECTION_GAP_M}););
+out tags geom;`;
+  const res = await fetch("https://overpass-api.de/api/interpreter", {
+    method: "POST",
+    headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ data }),
+  });
+  if (!res.ok) throw new Error(`Overpass ${res.status}`);
+  const body = (await res.json()) as {
+    elements?: { tags?: Record<string, string>; geometry?: { lat: number; lon: number }[] }[];
+  };
+  return (body.elements ?? []).map((e) => ({
+    tags: e.tags ?? {},
+    geometry: (e.geometry ?? []).map((g) => ({ lat: g.lat, lng: g.lon })),
+  }));
+}
+
+/**
+ * "Highway 63" matches a ref or name containing 63; anything else matches names
+ * starting with it ("Glenmore Trail SW"). Plain POSIX regex: Overpass runs it too.
+ */
+export function roadPattern(road: string): { keys: string; value: RegExp } {
+  const hwy = road.match(/^Highway\s+(\w+)$/i);
+  if (hwy) return { keys: "^(ref|name)$", value: new RegExp(`(^|[^0-9])${hwy[1]}([^0-9A-Za-z]|$)`, "i") };
+  return { keys: "^name$", value: new RegExp(`^${escapeRegex(road)}([^A-Za-z]|$)`, "i") };
+}
+
+function overpassFilter(road: string): string {
+  const { keys, value } = roadPattern(road);
+  return `[~"${keys}"~"${value.source.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}",i]`;
+}
+
+export function roadMatches(road: string, tags: Record<string, string>): boolean {
+  const { keys, value } = roadPattern(road);
+  const keyRe = new RegExp(keys);
+  return Object.entries(tags).some(([k, v]) => keyRe.test(k) && value.test(v));
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** The midpoint of the closest pair of points between two roads, and how far apart they are. */
@@ -106,18 +159,6 @@ export function closestPoint(a: LatLng[], b: LatLng[]): (LatLng & { gap: number 
   return best;
 }
 
-/** Every vertex of a hit's shape (GeoJSON is [lng, lat]); its centre if it has none. */
-export function hitPoints(hit: Hit): LatLng[] {
-  const out: LatLng[] = [];
-  const walk = (c: unknown) => {
-    if (!Array.isArray(c)) return;
-    if (typeof c[0] === "number" && typeof c[1] === "number") out.push({ lat: c[1], lng: c[0] });
-    else c.forEach(walk);
-  };
-  walk(hit.geojson?.coordinates);
-  return out.length ? out : [{ lat: Number(hit.lat), lng: Number(hit.lon) }];
-}
-
 function toPlace(hit: Hit): Place | null {
   const lat = Number(hit.lat);
   const lng = Number(hit.lon);
@@ -127,9 +168,10 @@ function toPlace(hit: Hit): Place | null {
   return { lat, lng, displayName: hit.display_name, precise };
 }
 
+const USER_AGENT = "dotlocations.patmac.ca (Alberta DOT sightings map)";
 let lastRequest = 0;
 
-async function search(q: string, box: Box, limit: number, shapes = false): Promise<Hit[]> {
+async function search(q: string, box: Box, limit: number): Promise<Hit[]> {
   const wait = lastRequest + 1100 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastRequest = Date.now();
@@ -142,9 +184,8 @@ async function search(q: string, box: Box, limit: number, shapes = false): Promi
     bounded: "1",
     limit: String(limit),
   });
-  if (shapes) params.set("polygon_geojson", "1");
   const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
-    headers: { "User-Agent": "dotlocations.patmac.ca (Alberta DOT sightings map)" },
+    headers: { "User-Agent": USER_AGENT },
   });
   if (!res.ok) throw new Error(`Geocoder ${res.status}`);
   return (await res.json()) as Hit[];
