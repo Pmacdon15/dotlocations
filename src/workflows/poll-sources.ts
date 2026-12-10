@@ -143,7 +143,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     label: label || null,
     road: parsed.road,
     direction: parsed.direction,
-    lowConfidence: parsed.confidence < 0.7,
+    lowConfidence: parsed.confidence < 0.7 || !place.precise,
     source: "facebook",
     confirmedAt: postedAt,
   });
