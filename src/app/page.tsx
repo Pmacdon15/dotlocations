@@ -20,7 +20,8 @@ export default function HomePage() {
       <h1 className="text-2xl font-semibold tracking-tight">DOT sightings across Alberta</h1>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
         Red pins were reported or confirmed in the last 4 hours. Grey pins haven&apos;t been
-        confirmed for 4–12 hours. After 12 hours they disappear. To report one, tap
+        confirmed for 4–12 hours. After 12 hours they disappear. If a spot is gone, tap
+        &ldquo;Not there&rdquo; to grey it out; &ldquo;Still there&rdquo; turns it red again. To report one, tap
         &ldquo;Report a sighting near me&rdquo; or just tap the map, then drag the pin to the exact spot
         — no account or location sharing needed.
       </p>

@@ -14,6 +14,8 @@ export type Sighting = {
   firstReportedAt: string;
   lastConfirmedAt: string;
   confirmationCount: number;
+  /** People who said "Not there" since the last confirmation (see sightingState). */
+  notThereVotes: number;
   /**
    * The newest Facebook post behind this sighting, or its group when the post
    * can't be linked. Null for sightings that only came from the site.
@@ -32,6 +34,7 @@ type Row = {
   first_reported_at: string | Date;
   last_confirmed_at: string | Date;
   confirmation_count: number;
+  not_there_votes: number;
   post_url: string | null;
   post_source_id: string | null;
   post_id: string | null;
@@ -53,7 +56,8 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
   const rows = (await sql()`
     select s.id, s.lat, s.lng, s.label, s.road, s.direction, s.low_confidence,
            s.first_reported_at, s.last_confirmed_at, s.confirmation_count,
-           p.post_url, p.source_id as post_source_id, p.post_id
+           p.post_url, p.source_id as post_source_id, p.post_id,
+           v.not_there_votes
     from sightings s
     left join lateral (
       select p.post_url, p.source_id, p.post_id from ingested_posts p
@@ -61,6 +65,13 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
       order by (p.post_url is not null) desc, p.posted_at desc nulls last
       limit 1
     ) p on true
+    left join lateral (
+      select count(distinct coalesce(r.user_id, r.client_hash))::int as not_there_votes
+      from reports r
+      where r.sighting_id = s.id
+        and r.kind = 'not_there'
+        and r.created_at > s.last_confirmed_at
+    ) v on true
     where s.last_confirmed_at > now() - interval '12 hours'
     order by s.last_confirmed_at desc
     limit 500
@@ -77,6 +88,7 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
     firstReportedAt: new Date(r.first_reported_at).toISOString(),
     lastConfirmedAt: new Date(r.last_confirmed_at).toISOString(),
     confirmationCount: Number(r.confirmation_count),
+    notThereVotes: Number(r.not_there_votes ?? 0),
     facebook: facebookLinkFor(r.post_source_id, r.post_id, r.post_url),
   }));
 }

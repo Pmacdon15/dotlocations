@@ -7,7 +7,7 @@ import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { authEnabled } from "@/lib/auth-config";
 import { clientHash } from "@/lib/client-hash";
 import { DIRECTIONS, isInAlberta } from "@/lib/geo";
-import { confirmSighting, recentReportCount, recordSighting } from "@/lib/record-sighting";
+import { confirmSighting, markNotThere, recentReportCount, recordSighting } from "@/lib/record-sighting";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -101,4 +101,23 @@ async function confirmStillThereUnsafe(sightingId: string): Promise<ActionResult
 
   updateTag(SIGHTINGS_TAG);
   return { ok: true, message: "Confirmed — timer restarted." };
+}
+
+export async function reportNotThere(sightingId: string): Promise<ActionResult> {
+  return safely("reportNotThere", () => reportNotThereUnsafe(sightingId));
+}
+
+async function reportNotThereUnsafe(sightingId: string): Promise<ActionResult> {
+  if (!z.uuid().safeParse(sightingId).success) return { ok: false, error: "Unknown sighting." };
+
+  const hash = await clientHash();
+  const limited = await checkRateLimit(hash);
+  if (limited) return { ok: false, error: limited };
+
+  const outcome = await markNotThere({ sightingId, userId: await currentUserId(), clientHash: hash });
+  if (outcome.status === "not_found") return { ok: false, error: "That sighting has already timed out." };
+  if (outcome.status === "already_voted") return { ok: true, message: "You've already said that one is gone. Thanks!" };
+
+  updateTag(SIGHTINGS_TAG);
+  return { ok: true, message: "Thanks. It's greyed out now. If someone taps \"Still there\", it turns red again." };
 }

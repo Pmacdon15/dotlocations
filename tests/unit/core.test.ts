@@ -20,6 +20,12 @@ describe("sighting lifecycle", () => {
   it("is gone after 12 hours", () => {
     expect(sightingState(ago(VISIBLE_FOR_MS), NOW)).toBe("gone");
   });
+  it("greys out while anyone says Not there, but still times out at 12 hours", () => {
+    expect(sightingState(ago(0), NOW, 0)).toBe("active");
+    expect(sightingState(ago(0), NOW, 1)).toBe("unconfirmed");
+    expect(sightingState(ago(0), NOW, 3)).toBe("unconfirmed");
+    expect(sightingState(ago(VISIBLE_FOR_MS), NOW, 1)).toBe("gone");
+  });
   it("formats ages", () => {
     expect(timeAgo(ago(30_000), NOW)).toBe("just now");
     expect(timeAgo(ago(5 * 60_000), NOW)).toBe("5 min ago");
@@ -66,6 +72,7 @@ describe("kml", () => {
         { id: "a", lat: 51, lng: -114, label: "Hwy 2 & <Leduc>", road: null, direction: "SB", lastConfirmedAt: ago(HOUR), confirmationCount: 2 },
         { id: "b", lat: 52, lng: -113, label: null, road: "Hwy 16", direction: null, lastConfirmedAt: ago(6 * HOUR), confirmationCount: 1 },
         { id: "c", lat: 53, lng: -112, label: "old", road: null, direction: null, lastConfirmedAt: ago(13 * HOUR), confirmationCount: 1 },
+        { id: "d", lat: 53, lng: -113, label: "voted gone", road: null, direction: null, lastConfirmedAt: ago(HOUR), confirmationCount: 1, notThereVotes: 1 },
       ],
       NOW,
     );
@@ -73,5 +80,6 @@ describe("kml", () => {
     expect(kml).toContain("(unconfirmed) Hwy 16");
     expect(kml).toContain("<coordinates>-114,51,0</coordinates>");
     expect(kml).not.toContain(">old<");
+    expect(kml).toContain("(unconfirmed) voted gone");
   });
 });

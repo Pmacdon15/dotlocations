@@ -3,14 +3,14 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { use, useRef, useState, useTransition } from "react";
-import { confirmStillThere, reportSighting, type ActionResult } from "@/app/actions";
+import { confirmStillThere, reportNotThere, reportSighting, type ActionResult } from "@/app/actions";
 import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
 import { MAIN_GROUP } from "@/lib/ingest/sources";
 import { DIRECTIONS, distanceMeters, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
 import { MOVE_RULES } from "@/lib/move-rules";
-import { sightingState, timeAgo } from "@/lib/lifecycle";
+import { notThereText, sightingState, timeAgo } from "@/lib/lifecycle";
 import { useNow } from "./use-now";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
@@ -39,7 +39,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   const [pending, startTransition] = useTransition();
 
   const visible = all
-    .map((s) => ({ ...s, state: sightingState(s.lastConfirmedAt, now) }))
+    .map((s) => ({ ...s, state: sightingState(s.lastConfirmedAt, now, s.notThereVotes) }))
     .filter((s) => s.state !== "gone");
 
   function run(action: () => Promise<ActionResult>) {
@@ -139,6 +139,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           }}
           moving={moving}
           onConfirm={(id) => run(() => confirmStillThere(id))}
+          onNotThere={(id) => run(() => reportNotThere(id))}
           onAdjust={(id) => {
             const s = visible.find((v) => v.id === id);
             if (s) startAdjust(s);
@@ -237,6 +238,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     {timeAgo(s.lastConfirmedAt, now)} · {s.confirmationCount} report
                     {s.confirmationCount === 1 ? "" : "s"}
                     {s.lowConfidence ? " · location approximate" : ""}
+                    {s.notThereVotes ? ` · ${notThereText(s.notThereVotes)}` : ""}
                   </p>
                   {s.facebook ? (
                     <a
@@ -266,6 +268,14 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                   className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800"
                 >
                   Still there
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => run(() => reportNotThere(s.id))}
+                  className="rounded-md border border-slate-300 px-3 py-2 text-sm hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800"
+                >
+                  Not there
                 </button>
               </div>
               <button

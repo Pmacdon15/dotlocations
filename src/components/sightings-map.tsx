@@ -12,7 +12,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
-import { timeAgo, type SightingState } from "@/lib/lifecycle";
+import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
 import type { Draft, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -31,6 +31,7 @@ type Props = {
   moving: Moving | null;
   onPick: (spot: Draft) => void;
   onConfirm: (id: string) => void;
+  onNotThere: (id: string) => void;
   onAdjust: (id: string) => void;
   pending: boolean;
 };
@@ -113,6 +114,7 @@ export default function SightingsMap({
   moving,
   onPick,
   onConfirm,
+  onNotThere,
   onAdjust,
   pending,
 }: Props) {
@@ -212,6 +214,7 @@ export default function SightingsMap({
               <p>
                 {open.confirmationCount} report{open.confirmationCount === 1 ? "" : "s"}
                 {open.lowConfidence ? " · location approximate" : ""}
+                {open.notThereVotes ? ` · ${notThereText(open.notThereVotes)}` : ""}
               </p>
               <p className="flex gap-3 pt-1">
                 <a
@@ -239,6 +242,14 @@ export default function SightingsMap({
                   className="underline disabled:opacity-50"
                 >
                   Still there
+                </button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => onNotThere(open.id)}
+                  className="underline disabled:opacity-50"
+                >
+                  Not there
                 </button>
               </p>
               <p>
