@@ -10,10 +10,18 @@ import {
   MapControl,
   useMap,
 } from "@vis.gl/react-google-maps";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
-import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
+import {
+  ALBERTA_BOUNDS,
+  ALBERTA_CENTER,
+  googleMapsUrl,
+  isNorthUp,
+  normalizeHeading,
+  northArrowLabel,
+  northArrowRotation,
+} from "@/lib/geo";
 import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
@@ -132,6 +140,70 @@ function LocateMeControl({ locating, onClick }: { locating: boolean; onClick: ()
   );
 }
 
+/** Subscribes to the live heading and tilt of the Google Map instance. */
+function useMapOrientation(map: google.maps.Map | null) {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      if (!map) return () => {};
+      const headingListener = map.addListener("heading_changed", onStoreChange);
+      const tiltListener = map.addListener("tilt_changed", onStoreChange);
+      return () => {
+        headingListener.remove();
+        tiltListener.remove();
+      };
+    },
+    [map],
+  );
+  const heading = useSyncExternalStore(
+    subscribe,
+    () => normalizeHeading(map?.getHeading()),
+    () => 0,
+  );
+  const tilt = useSyncExternalStore(
+    subscribe,
+    () => map?.getTilt() ?? 0,
+    () => 0,
+  );
+  return { heading, tilt };
+}
+
+/**
+ * On-map north arrow / compass control that orients the map, rotates live as
+ * the map heading changes, and resets to north-up (heading 0, tilt 0) on click.
+ */
+function NorthArrowControl() {
+  const map = useMap();
+  const { heading, tilt } = useMapOrientation(map);
+  const northUp = isNorthUp(heading, tilt);
+  const label = northArrowLabel(heading, tilt);
+
+  function resetNorth() {
+    if (!map) return;
+    if (typeof map.moveCamera === "function") {
+      map.moveCamera({ heading: 0, tilt: 0 });
+    } else {
+      map.setHeading(0);
+      map.setTilt(0);
+    }
+  }
+
+  return (
+    <MapControl position={ControlPosition.INLINE_END_BLOCK_START}>
+      <button
+        type="button"
+        onClick={resetNorth}
+        title={label}
+        aria-label={label}
+        className={`m-2.5 flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm bg-white text-slate-900 shadow-md hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+          northUp ? "" : "ring-2 ring-red-600/80"
+        }`}
+      >
+        <NorthArrowIcon rotation={northArrowRotation(heading)} className="h-8 w-8" />
+      </button>
+    </MapControl>
+  );
+}
+
 /** Pans and zooms to the draft pin whenever focusKey changes. */
 function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number }) {
   const map = useMap();
@@ -223,12 +295,14 @@ export default function SightingsMap({
       <Map
         className={MAP_CLASS}
         mapId={MAP_ID}
+        internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
         defaultCenter={{ lat: ALBERTA_CENTER[0], lng: ALBERTA_CENTER[1] }}
         defaultZoom={6}
         gestureHandling="greedy"
         clickableIcons={false}
         streetViewControl={false}
         mapTypeControl={false}
+        rotateControl={false}
         colorScheme={dark ? ColorScheme.DARK : ColorScheme.LIGHT}
         restriction={{
           latLngBounds: {
@@ -249,6 +323,7 @@ export default function SightingsMap({
         <AlbertaOutline dark={dark} />
         {traffic ? <TrafficLayer /> : null}
         <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} />
+        <NorthArrowControl />
         <LocateMeControl locating={locatingUser} onClick={onLocateMe} />
         <FlyToDraft draft={draft} focusKey={focusKey} />
         <FlyToSelected target={flyTarget} />
@@ -474,6 +549,26 @@ function CrosshairIcon({ className }: { className?: string }) {
       <circle cx="12" cy="12" r="3" />
       <circle cx="12" cy="12" r="7" />
       <path strokeLinecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+    </svg>
+  );
+}
+
+function NorthArrowIcon({ rotation, className }: { rotation: number; className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 36 36" className={className}>
+      <g transform={`rotate(${rotation} 18 18)`}>
+        <path
+          d="M15.5 10.5V4.5L20.5 10.5V4.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path d="M18 12.8L22.2 22.15H13.8Z" fill="#dc2626" />
+        <path d="M18 31.5L22.2 22.15H13.8Z" fill="#64748b" />
+        <circle cx="18" cy="22.15" r="1.35" fill="#ffffff" />
+      </g>
     </svg>
   );
 }
