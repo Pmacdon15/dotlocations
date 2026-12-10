@@ -60,9 +60,7 @@ function start() {
   });
 
   if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-    navigator.serviceWorker
-      .register("/sw.js", { scope: "/", updateViaCache: "none" })
-      .catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
   }
 }
 
@@ -130,14 +128,12 @@ export function InstallBanner() {
   if (mode === "none") return null;
 
   return (
-    <div
-      role="region"
-      aria-label="Install app"
-      className="border-b border-slate-700 bg-slate-800 text-slate-100"
-    >
+    <div role="region" aria-label="Install app" className="border-b border-slate-700 bg-slate-800 text-slate-100">
       <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5 text-sm">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* eslint-disable @next/next/no-img-element -- tiny static icon; next/image adds nothing here */}
+        {/* biome-ignore lint/performance/noImgElement: tiny static icon in a client banner; next/image adds nothing here */}
         <img src="/icons/icon-192.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-lg" />
+        {/* eslint-enable @next/next/no-img-element */}
         <div className="min-w-0 flex-1">
           <p className="font-medium">Get the DOT Locations app</p>
           {mode === "ios" ? (

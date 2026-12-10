@@ -15,11 +15,10 @@ function project(lat: number, lng: number): [number, number] {
   return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
 }
 
-const ALBERTA_PATH =
-  ALBERTA_OUTLINE.map(([lat, lng], idx) => {
-    const [x, y] = project(lat, lng);
-    return `${idx === 0 ? "M" : "L"}${x} ${y}`;
-  }).join(" ") + " Z";
+const ALBERTA_PATH = `${ALBERTA_OUTLINE.map(([lat, lng], idx) => {
+  const [x, y] = project(lat, lng);
+  return `${idx === 0 ? "M" : "L"}${x} ${y}`;
+}).join(" ")} Z`;
 
 // Sample visual highway corridor pins (illustrative on social preview card).
 const SAMPLE_PINS: ReadonlyArray<{ lat: number; lng: number; active: boolean }> = [
@@ -33,150 +32,143 @@ const SAMPLE_PINS: ReadonlyArray<{ lat: number; lng: number; active: boolean }> 
 
 export function renderOgCard() {
   return new ImageResponse(
-    (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        padding: "56px 72px",
+        background: "linear-gradient(135deg, #020617 0%, #0f172a 55%, #1e293b 100%)",
+        color: "#f8fafc",
+        fontFamily: "sans-serif",
+      }}
+    >
       <div
         style={{
-          width: "100%",
-          height: "100%",
           display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
+          flexDirection: "column",
           justifyContent: "space-between",
-          padding: "56px 72px",
-          background: "linear-gradient(135deg, #020617 0%, #0f172a 55%, #1e293b 100%)",
-          color: "#f8fafc",
-          fontFamily: "sans-serif",
+          width: "720px",
+          height: "100%",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-between",
-            width: "720px",
-            height: "100%",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-            <div
-              style={{
-                width: "18px",
-                height: "18px",
-                borderRadius: "9999px",
-                background: "#ef4444",
-                boxShadow: "0 0 0 6px rgba(239, 68, 68, 0.25)",
-              }}
-            />
-            <span
-              style={{
-                fontSize: "24px",
-                fontWeight: 600,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                color: "#cbd5e1",
-              }}
-            >
-              {SITE_DOMAIN}
-            </span>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+          <div
+            style={{
+              width: "18px",
+              height: "18px",
+              borderRadius: "9999px",
+              background: "#ef4444",
+              boxShadow: "0 0 0 6px rgba(239, 68, 68, 0.25)",
+            }}
+          />
+          <span
+            style={{
+              fontSize: "24px",
+              fontWeight: 600,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: "#cbd5e1",
+            }}
+          >
+            {SITE_DOMAIN}
+          </span>
+        </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-            <div
-              style={{
-                fontSize: "74px",
-                fontWeight: 800,
-                lineHeight: 1.05,
-                letterSpacing: "-0.03em",
-                color: "#ffffff",
-              }}
-            >
-              {SITE_NAME}
-            </div>
-            <div
-              style={{
-                fontSize: "32px",
-                fontWeight: 500,
-                lineHeight: 1.35,
-                color: "#cbd5e1",
-              }}
-            >
-              Live community map of DOT &amp; CVSE check locations across Alberta highways.
-            </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+          <div
+            style={{
+              fontSize: "74px",
+              fontWeight: 800,
+              lineHeight: 1.05,
+              letterSpacing: "-0.03em",
+              color: "#ffffff",
+            }}
+          >
+            {SITE_NAME}
           </div>
-
-          <div style={{ display: "flex", flexDirection: "row", gap: "14px", flexWrap: "wrap" }}>
-            {["Real-Time Pins", "100% Anonymous", "12h Live Lifecycle", "Google Earth KML"].map(
-              (badge) => (
-                <div
-                  key={badge}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    padding: "10px 18px",
-                    borderRadius: "9999px",
-                    background: "rgba(15, 23, 42, 0.85)",
-                    border: "1px solid rgba(148, 163, 184, 0.35)",
-                    fontSize: "20px",
-                    color: "#e2e8f0",
-                  }}
-                >
-                  {badge}
-                </div>
-              ),
-            )}
+          <div
+            style={{
+              fontSize: "32px",
+              fontWeight: 500,
+              lineHeight: 1.35,
+              color: "#cbd5e1",
+            }}
+          >
+            Live community map of DOT &amp; CVSE check locations across Alberta highways.
           </div>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: "300px",
-            height: "480px",
-            borderRadius: "24px",
-            background: "rgba(15, 23, 42, 0.72)",
-            border: "1px solid rgba(148, 163, 184, 0.25)",
-          }}
-        >
-          <svg
-            width={MAP_W}
-            height={MAP_H}
-            viewBox={`0 0 ${MAP_W} ${MAP_H}`}
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              d={ALBERTA_PATH}
-              fill="rgba(51, 65, 85, 0.45)"
-              stroke="#64748b"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            {SAMPLE_PINS.map((pin, idx) => {
-              const [cx, cy] = project(pin.lat, pin.lng);
-              return (
-                <g key={idx}>
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={pin.active ? 14 : 11}
-                    fill={pin.active ? "rgba(239, 68, 68, 0.28)" : "rgba(148, 163, 184, 0.24)"}
-                  />
-                  <circle
-                    cx={cx}
-                    cy={cy}
-                    r={pin.active ? 7 : 6}
-                    fill={pin.active ? "#ef4444" : "#94a3b8"}
-                    stroke="#ffffff"
-                    strokeWidth="2"
-                  />
-                </g>
-              );
-            })}
-          </svg>
+        <div style={{ display: "flex", flexDirection: "row", gap: "14px", flexWrap: "wrap" }}>
+          {["Real-Time Pins", "100% Anonymous", "12h Live Lifecycle", "Google Earth KML"].map((badge) => (
+            <div
+              key={badge}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                padding: "10px 18px",
+                borderRadius: "9999px",
+                background: "rgba(15, 23, 42, 0.85)",
+                border: "1px solid rgba(148, 163, 184, 0.35)",
+                fontSize: "20px",
+                color: "#e2e8f0",
+              }}
+            >
+              {badge}
+            </div>
+          ))}
         </div>
       </div>
-    ),
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          width: "300px",
+          height: "480px",
+          borderRadius: "24px",
+          background: "rgba(15, 23, 42, 0.72)",
+          border: "1px solid rgba(148, 163, 184, 0.25)",
+        }}
+      >
+        {/* biome-ignore lint/a11y/noSvgWithoutTitle: rendered into a PNG by ImageResponse; the image itself carries the alt text */}
+        <svg width={MAP_W} height={MAP_H} viewBox={`0 0 ${MAP_W} ${MAP_H}`} xmlns="http://www.w3.org/2000/svg">
+          <path
+            d={ALBERTA_PATH}
+            fill="rgba(51, 65, 85, 0.45)"
+            stroke="#64748b"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          {SAMPLE_PINS.map((pin, idx) => {
+            const [cx, cy] = project(pin.lat, pin.lng);
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: fixed list of sample pins that never reorders
+              <g key={idx}>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={pin.active ? 14 : 11}
+                  fill={pin.active ? "rgba(239, 68, 68, 0.28)" : "rgba(148, 163, 184, 0.24)"}
+                />
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={pin.active ? 7 : 6}
+                  fill={pin.active ? "#ef4444" : "#94a3b8"}
+                  stroke="#ffffff"
+                  strokeWidth="2"
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>,
     { ...OG_IMAGE_SIZE },
   );
 }

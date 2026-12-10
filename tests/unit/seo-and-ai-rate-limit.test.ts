@@ -2,35 +2,43 @@ import { describe, expect, it } from "vitest";
 import manifest from "@/app/manifest";
 import robots from "@/app/robots";
 import {
-  AI_BOT_CRAWL_DELAY_SECONDS,
-  AI_BOT_HOURLY_LIMIT,
-  AI_BOT_USER_AGENTS,
-  matchAiBot,
-} from "@/lib/ai-bots";
-import {
   aiRateLimitedResponse,
   applyAiRateLimitHeaders,
   checkAiBotRateLimit,
   createMemoryAiRateLimitStore,
 } from "@/lib/ai-bot-rate-limit";
-import {
-  buildBreadcrumbJsonLd,
-  buildHomeJsonLd,
-  buildSiteJsonLd,
-  serializeJsonLd,
-} from "@/lib/seo-jsonld";
+import { AI_BOT_CRAWL_DELAY_SECONDS, AI_BOT_HOURLY_LIMIT, AI_BOT_USER_AGENTS, matchAiBot } from "@/lib/ai-bots";
+import { buildBreadcrumbJsonLd, buildHomeJsonLd, buildSiteJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { HOME_FAQS, SITE_URL } from "@/lib/site";
 
 describe("AI bot detection", () => {
   it.each([
-    ["Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot", "gptbot"],
-    ["Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot", "oai-searchbot"],
-    ["Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot", "chatgpt-user"],
-    ["Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)", "claudebot"],
+    [
+      "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot",
+      "gptbot",
+    ],
+    [
+      "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot",
+      "oai-searchbot",
+    ],
+    [
+      "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
+      "chatgpt-user",
+    ],
+    [
+      "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+      "claudebot",
+    ],
     ["Mozilla/5.0 (compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot)", "perplexitybot"],
     ["Mozilla/5.0 (compatible; Google-Extended)", "google-extended"],
-    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot-Extended/0.1)", "applebot-extended"],
-    ["Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)", "bytespider"],
+    [
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot-Extended/0.1)",
+      "applebot-extended",
+    ],
+    [
+      "Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)",
+      "bytespider",
+    ],
     ["CCBot/2.0 (https://commoncrawl.org/faq/)", "ccbot"],
     ["meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)", "meta-externalagent"],
     ["Mozilla/5.0 (compatible; DeepSeekBot/1.0)", "deepseekbot"],

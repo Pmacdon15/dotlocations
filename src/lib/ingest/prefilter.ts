@@ -21,12 +21,7 @@ const ALBERTA_PLACES =
 const DOT_ENFORCEMENT_PATTERN =
   /\b(dot|cvse|check\s?stops?|sting|blitz|scales?|weigh\s?stations?|commercial\s+vehicle|cves|inspections?|sheriffs?|pulling\s+(over|in|trucks))\b/i;
 
-const ROAD_PATTERNS = [
-  ...HIGHWAY_AND_STREET_PATTERNS,
-  ALBERTA_NAMED_ROADS,
-  DOT_ENFORCEMENT_PATTERN,
-  ALBERTA_PLACES,
-];
+const ROAD_PATTERNS = [...HIGHWAY_AND_STREET_PATTERNS, ALBERTA_NAMED_ROADS, DOT_ENFORCEMENT_PATTERN, ALBERTA_PLACES];
 
 export function mentionsAlbertaRoad(text: string | null | undefined): boolean {
   if (!text) return false;
@@ -46,9 +41,7 @@ export function mentionsAlbertaPlace(text: string | null | undefined): boolean {
 export function mentionsRoadOrLocation(text: string | null | undefined): boolean {
   if (!text) return false;
   return (
-    HIGHWAY_AND_STREET_PATTERNS.some((p) => p.test(text)) ||
-    ALBERTA_NAMED_ROADS.test(text) ||
-    ALBERTA_PLACES.test(text)
+    HIGHWAY_AND_STREET_PATTERNS.some((p) => p.test(text)) || ALBERTA_NAMED_ROADS.test(text) || ALBERTA_PLACES.test(text)
   );
 }
 

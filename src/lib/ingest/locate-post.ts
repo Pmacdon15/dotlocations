@@ -2,8 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { isInAlberta } from "@/lib/geo";
-import type { ParsedPost } from "@/lib/ingest/parse-post";
 import type { Place } from "@/lib/ingest/geocode";
+import type { ParsedPost } from "@/lib/ingest/parse-post";
 
 /**
  * Places a sighting with Claude Opus instead of a geocoder. A geocoder can't

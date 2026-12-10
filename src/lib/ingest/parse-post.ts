@@ -15,16 +15,11 @@ export const parsedPostSchema = z.object({
   road: z.string().nullable().describe('Road or highway, e.g. "Hwy 2", "Glenmore Trail".'),
   direction: z.enum(["NB", "SB", "EB", "WB", "Both"]).nullable(),
   nearest_cross_street_or_town: z.string().nullable(),
-  relative_position: z
-    .string()
-    .nullable()
-    .describe('Where relative to the cross street, e.g. "east of", "just past".'),
+  relative_position: z.string().nullable().describe('Where relative to the cross street, e.g. "east of", "just past".'),
   geocode_query: z
     .string()
     .nullable()
-    .describe(
-      'A short place query a geocoder can resolve, e.g. "Glenmore Trail & Stoney Trail, Calgary, Alberta".',
-    ),
+    .describe('A short place query a geocoder can resolve, e.g. "Glenmore Trail & Stoney Trail, Calgary, Alberta".'),
   confidence: z.number().min(0).max(1),
 });
 

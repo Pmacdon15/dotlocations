@@ -1,4 +1,4 @@
-import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import { type NeonQueryFunction, neon } from "@neondatabase/serverless";
 import { AI_BOT_HOURLY_LIMIT, AI_BOT_WINDOW_SECONDS } from "@/lib/ai-bots";
 
 export type AiRateLimitResult = {
@@ -13,11 +13,7 @@ export type AiRateLimitResult = {
 };
 
 export type AiRateLimitStore = {
-  increment(
-    botKey: string,
-    windowStartMs: number,
-    waitUntil?: (promise: Promise<unknown>) => void,
-  ): Promise<number>;
+  increment(botKey: string, windowStartMs: number, waitUntil?: (promise: Promise<unknown>) => void): Promise<number>;
 };
 
 const WINDOW_MS = AI_BOT_WINDOW_SECONDS * 1000;
@@ -76,9 +72,7 @@ const postgresStore: AiRateLimitStore = {
     // On the first hit of a new hour window, prune expired buckets older than 2 hours.
     if (hits === 1) {
       const cutoffIso = new Date(windowStartMs - 2 * WINDOW_MS).toISOString();
-      const prune = db`delete from ai_bot_rate_limits where window_start < ${cutoffIso}::timestamptz`.catch(
-        () => {},
-      );
+      const prune = db`delete from ai_bot_rate_limits where window_start < ${cutoffIso}::timestamptz`.catch(() => {});
       if (waitUntil) waitUntil(prune);
     }
 

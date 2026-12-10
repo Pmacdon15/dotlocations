@@ -3,22 +3,22 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { use, useMemo, useRef, useState, useTransition } from "react";
-import { confirmStillThere, reportNotThere, reportSighting, type ActionResult } from "@/app/actions";
+import { type ActionResult, confirmStillThere, reportNotThere, reportSighting } from "@/app/actions";
 import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
+import { DIRECTIONS, type Direction, distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
 import { enabledFacebookGroups } from "@/lib/ingest/sources";
-import { DIRECTIONS, distanceMeters, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
+import { notThereText, sightingState, timeAgo } from "@/lib/lifecycle";
 import type { LocationSuggestion } from "@/lib/location-search";
 import { MOVE_RULES } from "@/lib/move-rules";
-import { notThereText, sightingState, timeAgo } from "@/lib/lifecycle";
 import {
-  DEFAULT_NEARBY_RADIUS_KM,
-  NEARBY_RADII_KM,
   compassDirection,
+  DEFAULT_NEARBY_RADIUS_KM,
   formatDistance,
-  summarizeNearby,
+  NEARBY_RADII_KM,
   type NearbyRadiusKm,
+  summarizeNearby,
 } from "@/lib/nearby";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { useNow } from "./use-now";
@@ -168,7 +168,9 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         setLocatingFocus(false);
         const spot = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         if (!isInAlberta(spot.lat, spot.lng)) {
-          setLocationNote("You appear to be outside Alberta right now. Try searching for an Alberta town or highway above.");
+          setLocationNote(
+            "You appear to be outside Alberta right now. Try searching for an Alberta town or highway above.",
+          );
           return;
         }
         setUserCoords(spot);
@@ -230,9 +232,12 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   return (
     <div className="mt-4">
       {loadFailed ? (
-        <p role="alert" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          We couldn&apos;t load current sightings right now. You can still report one, and pins will show up
-          again once the problem is fixed.
+        <p
+          role="alert"
+          className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+        >
+          We couldn&apos;t load current sightings right now. You can still report one, and pins will show up again once
+          the problem is fixed.
         </p>
       ) : null}
 
@@ -245,7 +250,10 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
       />
 
       {locationNote ? (
-        <p role="status" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <p
+          role="status"
+          className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+        >
           {locationNote}
         </p>
       ) : null}
@@ -308,13 +316,19 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           or tap anywhere on the map — sharing your location is optional.
         </span>
         {result ? (
-          <p role="status" className={`text-sm ${result.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
+          <p
+            role="status"
+            className={`text-sm ${result.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}
+          >
             {result.ok ? result.message : result.error}
           </p>
         ) : null}
       </div>
       {hint && !result ? (
-        <p role="status" className="mt-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100">
+        <p
+          role="status"
+          className="mt-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100"
+        >
           {hint}
         </p>
       ) : null}
@@ -332,9 +346,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           draft={draft}
           pending={pending}
           onCancel={cancelDraft}
-          onSubmit={(direction, note) =>
-            run(() => reportSighting({ ...draft, direction, note: note || null }))
-          }
+          onSubmit={(direction, note) => run(() => reportSighting({ ...draft, direction, note: note || null }))}
         />
       ) : null}
 
@@ -427,8 +439,8 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     ) : null}
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
-                    {timeAgo(s.lastConfirmedAt, now)} · {s.confirmationCount} report
+                    {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"} {timeAgo(s.lastConfirmedAt, now)} ·{" "}
+                    {s.confirmationCount} report
                     {s.confirmationCount === 1 ? "" : "s"}
                     {s.lowConfidence ? " · location approximate" : ""}
                     {s.notThereVotes ? ` · ${notThereText(s.notThereVotes)}` : ""}
@@ -646,8 +658,8 @@ function MoveForm({
           : `New spot is ${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from the old one.`}
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        Moves are anonymous and logged so mistakes can be undone. This doesn&apos;t restart the timer; use
-        &quot;Still there&quot; for that.
+        Moves are anonymous and logged so mistakes can be undone. This doesn&apos;t restart the timer; use &quot;Still
+        there&quot; for that.
       </p>
       <div className="mt-3 flex gap-2">
         <button
@@ -657,7 +669,11 @@ function MoveForm({
         >
           {pending ? "Saving…" : "Save new location"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
           Cancel
         </button>
       </div>
@@ -734,7 +750,11 @@ function ReportForm({
         >
           {pending ? "Sending…" : "Report sighting"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-md px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
           Cancel
         </button>
       </div>

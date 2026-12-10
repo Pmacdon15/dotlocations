@@ -20,16 +20,11 @@ export function isInAlberta(lat: number, lng: number): boolean {
   );
 }
 
-export function distanceMeters(
-  a: { lat: number; lng: number },
-  b: { lat: number; lng: number },
-): number {
+export function distanceMeters(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLng = toRad(b.lng - a.lng);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
 
@@ -62,10 +57,7 @@ export function northArrowRotation(heading: number | null | undefined): number {
 }
 
 /** Accessible label / tooltip describing the map's current orientation and reset action. */
-export function northArrowLabel(
-  heading: number | null | undefined,
-  tilt: number | null | undefined = 0,
-): string {
+export function northArrowLabel(heading: number | null | undefined, tilt: number | null | undefined = 0): string {
   const h = normalizeHeading(heading);
   const fromNorth = Math.min(h, 360 - h);
   if (fromNorth >= 0.5) {

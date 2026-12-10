@@ -23,9 +23,7 @@ async function currentUserId(): Promise<string | null> {
 
 async function checkRateLimit(hash: string): Promise<string | null> {
   const recent = await recentReportCount(hash, RATE_LIMIT.minutes);
-  return recent >= RATE_LIMIT.count
-    ? "You've sent a lot of reports in the last few minutes. Try again shortly."
-    : null;
+  return recent >= RATE_LIMIT.count ? "You've sent a lot of reports in the last few minutes. Try again shortly." : null;
 }
 
 const reportSchema = z.object({
@@ -119,5 +117,5 @@ async function reportNotThereUnsafe(sightingId: string): Promise<ActionResult> {
   if (outcome.status === "already_voted") return { ok: true, message: "You've already said that one is gone. Thanks!" };
 
   updateTag(SIGHTINGS_TAG);
-  return { ok: true, message: "Thanks. It's greyed out now. If someone taps \"Still there\", it turns red again." };
+  return { ok: true, message: 'Thanks. It\'s greyed out now. If someone taps "Still there", it turns red again.' };
 }

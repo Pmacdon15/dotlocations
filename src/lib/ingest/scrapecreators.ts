@@ -258,10 +258,7 @@ export async function fetchRedditSubredditSearch(
     if (cursor) params.set("cursor", cursor);
 
     const body = await requestJson<RedditSearchResponse>(ENDPOINTS.redditSubredditSearch, params, apiKey);
-    const items = [
-      ...(body.posts ?? []).map(toRedditPost),
-      ...(body.comments ?? []).map(toRedditComment),
-    ];
+    const items = [...(body.posts ?? []).map(toRedditPost), ...(body.comments ?? []).map(toRedditComment)];
     for (const item of items) {
       if (item && !seen.has(item.id)) {
         seen.add(item.id);
@@ -274,9 +271,7 @@ export async function fetchRedditSubredditSearch(
   return posts.slice(0, maxPosts);
 }
 
-export async function fetchXSearchPosts(
-  source: Pick<XSearchSource, "query" | "postsPerPoll">,
-): Promise<SocialPost[]> {
+export async function fetchXSearchPosts(source: Pick<XSearchSource, "query" | "postsPerPoll">): Promise<SocialPost[]> {
   const apiKey = requireApiKey();
   const maxPosts = source.postsPerPoll;
   const posts: SocialPost[] = [];
@@ -484,8 +479,7 @@ export function toThreadsPost(p: ThreadsApiPost): SocialPost | null {
     .join(" ");
   const text = (captionText || fragmentText)?.trim() || null;
   const username = p.user?.username?.replace(/^@/, "");
-  const permalink =
-    p.url ?? (username && p.code ? `https://www.threads.com/@${username}/post/${p.code}` : null);
+  const permalink = p.url ?? (username && p.code ? `https://www.threads.com/@${username}/post/${p.code}` : null);
   return {
     id: String(id),
     text,
@@ -603,10 +597,7 @@ export function parseTimestamp(value: number | string | null | undefined): strin
  * includes a relative age ("3 hours ago", "45 mins ago") or date prefix
  * ("Dec 9, 2026"). Returns null if no recognizable date appears.
  */
-export function extractGoogleSnippetDate(
-  snippet: string | null | undefined,
-  now: number = Date.now(),
-): string | null {
+export function extractGoogleSnippetDate(snippet: string | null | undefined, now: number = Date.now()): string | null {
   if (!snippet) return null;
   const rel = snippet.match(/\b(\d+)\s+(minute|min|hour|hr|day)s?\s+ago\b/i);
   if (rel) {

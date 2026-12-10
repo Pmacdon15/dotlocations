@@ -48,7 +48,16 @@ describe("roadMatches", () => {
 
 describe("closestPoint", () => {
   it("finds the closest pair's midpoint", () => {
-    const r = closestPoint([{ lat: 51, lng: -114 }, { lat: 51, lng: -114.2 }], [{ lat: 51.001, lng: -114.2 }, { lat: 52, lng: -114 }]);
+    const r = closestPoint(
+      [
+        { lat: 51, lng: -114 },
+        { lat: 51, lng: -114.2 },
+      ],
+      [
+        { lat: 51.001, lng: -114.2 },
+        { lat: 52, lng: -114 },
+      ],
+    );
     expect(r?.lat).toBeCloseTo(51.0005);
     expect(r?.lng).toBeCloseTo(-114.2);
     expect(r!.gap).toBeLessThan(200);
@@ -58,7 +67,10 @@ describe("closestPoint", () => {
 describe("geocodeInAlberta", () => {
   const fetchMock = vi.fn();
   const json = (body: unknown) => new Response(JSON.stringify(body));
-  const way = (name: string, coords: [number, number][]) => ({ tags: { highway: "motorway", name }, geometry: coords.map(([lon, lat]) => ({ lat, lon })) });
+  const way = (name: string, coords: [number, number][]) => ({
+    tags: { highway: "motorway", name },
+    geometry: coords.map(([lon, lat]) => ({ lat, lon })),
+  });
   const run = async <T>(p: Promise<T>) => {
     await vi.runAllTimersAsync();
     return p;
@@ -80,8 +92,16 @@ describe("geocodeInAlberta", () => {
       .mockResolvedValueOnce(
         json({
           elements: [
-            way("Glenmore Trail SW", [[-114.3, 50.99], [-114.21, 50.99], [-114.1, 50.99]]),
-            way("Stoney Trail SW", [[-114.21, 50.95], [-114.211, 50.9905], [-114.21, 51.05]]),
+            way("Glenmore Trail SW", [
+              [-114.3, 50.99],
+              [-114.21, 50.99],
+              [-114.1, 50.99],
+            ]),
+            way("Stoney Trail SW", [
+              [-114.21, 50.95],
+              [-114.211, 50.9905],
+              [-114.21, 51.05],
+            ]),
           ],
         }),
       );
@@ -110,12 +130,16 @@ describe("geocodeInAlberta", () => {
   });
 
   it("marks a town-only hit as not precise", async () => {
-    fetchMock.mockResolvedValueOnce(json([{ lat: "52.27", lon: "-113.81", display_name: "Red Deer", category: "place" }]));
+    fetchMock.mockResolvedValueOnce(
+      json([{ lat: "52.27", lon: "-113.81", display_name: "Red Deer", category: "place" }]),
+    );
     expect(await run(geocodeInAlberta("Red Deer, Alberta"))).toMatchObject({ precise: false });
   });
 
   it("rejects hits outside Alberta", async () => {
-    fetchMock.mockResolvedValueOnce(json([{ lat: "49.2", lon: "-123.1", display_name: "Vancouver", category: "highway" }]));
+    fetchMock.mockResolvedValueOnce(
+      json([{ lat: "49.2", lon: "-123.1", display_name: "Vancouver", category: "highway" }]),
+    );
     expect(await run(geocodeInAlberta("Somewhere"))).toBeNull();
   });
 });

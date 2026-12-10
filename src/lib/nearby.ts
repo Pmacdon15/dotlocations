@@ -67,9 +67,11 @@ export function summarizeNearby<T extends LatLng & { state: "active" | "unconfir
 }
 
 /** Matches current DOT sightings by label, road, or direction for instant autocomplete. */
-export function matchSightings<
-  T extends { label: string | null; road: string | null; direction: string | null },
->(query: string, sightings: readonly T[], limit = 3): T[] {
+export function matchSightings<T extends { label: string | null; road: string | null; direction: string | null }>(
+  query: string,
+  sightings: readonly T[],
+  limit = 3,
+): T[] {
   const tokens = query
     .trim()
     .toLowerCase()

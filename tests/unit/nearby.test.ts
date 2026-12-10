@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  compassDirection,
-  formatDistance,
-  matchSightings,
-  summarizeNearby,
-  withDistance,
-} from "@/lib/nearby";
+import { compassDirection, formatDistance, matchSightings, summarizeNearby, withDistance } from "@/lib/nearby";
 
 const CALGARY = { lat: 51.0447, lng: -114.0719 };
 const AIRDRIE = { lat: 51.2917, lng: -114.0144 }; // ~28 km N of Calgary

@@ -5,8 +5,8 @@ import {
   APIProvider,
   ColorScheme,
   ControlPosition,
+  Map as GoogleMap,
   InfoWindow,
-  Map,
   MapControl,
   useMap,
 } from "@vis.gl/react-google-maps";
@@ -22,7 +22,7 @@ import {
   northArrowLabel,
   northArrowRotation,
 } from "@/lib/geo";
-import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
+import { notThereText, type SightingState, timeAgo } from "@/lib/lifecycle";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -207,6 +207,7 @@ function NorthArrowControl() {
 /** Pans and zooms to the draft pin whenever focusKey changes. */
 function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number }) {
   const map = useMap();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only fly on a new focus request, not on every drag of the pin
   useEffect(() => {
     if (!map || !draft || focusKey === 0) return;
     map.panTo(draft);
@@ -220,6 +221,7 @@ function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number
 /** Pans and zooms to a sighting whenever one is picked from the list. */
 function FlyToSelected({ target }: { target: { lat: number; lng: number; key: number } | null }) {
   const map = useMap();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only fly on a new pick, not when the sightings list refreshes
   useEffect(() => {
     if (!map || !target) return;
     map.panTo(target);
@@ -233,6 +235,7 @@ function FlyToSelected({ target }: { target: { lat: number; lng: number; key: nu
 /** Pans and zooms to the focused user or searched location whenever focusSpot.key changes. */
 function FlyToFocus({ focusSpot }: { focusSpot: FocusSpot | null }) {
   const map = useMap();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only fly on a new focus request, not on re-renders
   useEffect(() => {
     if (!map || !focusSpot) return;
     map.panTo({ lat: focusSpot.lat, lng: focusSpot.lng });
@@ -283,16 +286,18 @@ export default function SightingsMap({
 
   if (!API_KEY) {
     return (
-      <div className={`${MAP_CLASS} flex items-center justify-center bg-slate-200 p-6 text-center text-sm dark:bg-slate-800`}>
-        The map isn&apos;t configured yet (missing NEXT_PUBLIC_GOOGLE_MAPS_API_KEY). You can still
-        report at your location below.
+      <div
+        className={`${MAP_CLASS} flex items-center justify-center bg-slate-200 p-6 text-center text-sm dark:bg-slate-800`}
+      >
+        The map isn&apos;t configured yet (missing NEXT_PUBLIC_GOOGLE_MAPS_API_KEY). You can still report at your
+        location below.
       </div>
     );
   }
 
   return (
     <APIProvider apiKey={API_KEY}>
-      <Map
+      <GoogleMap
         className={MAP_CLASS}
         mapId={MAP_ID}
         internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
@@ -498,7 +503,7 @@ export default function SightingsMap({
             <DraftPin />
           </AdvancedMarker>
         ) : null}
-      </Map>
+      </GoogleMap>
     </APIProvider>
   );
 }

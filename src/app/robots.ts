@@ -1,9 +1,5 @@
 import type { MetadataRoute } from "next";
-import {
-  AI_BOT_CRAWL_DELAY_SECONDS,
-  AI_BOT_HOURLY_LIMIT,
-  AI_BOT_USER_AGENTS,
-} from "@/lib/ai-bots";
+import { AI_BOT_CRAWL_DELAY_SECONDS, AI_BOT_HOURLY_LIMIT, AI_BOT_USER_AGENTS } from "@/lib/ai-bots";
 import { SITE_URL } from "@/lib/site";
 
 /**

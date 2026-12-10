@@ -12,7 +12,7 @@ type KmlSighting = {
   notThereVotes?: number;
 };
 
-const escape = (s: string) =>
+const escapeXml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function buildKml(sightings: KmlSighting[], now: number): string {
@@ -27,8 +27,8 @@ export function buildKml(sightings: KmlSighting[], now: number): string {
         s.notThereVotes ? ` · ${s.notThereVotes} said not there` : ""
       }`;
       return `    <Placemark>
-      <name>${escape(title)}</name>
-      <description>${escape(detail)}</description>
+      <name>${escapeXml(title)}</name>
+      <description>${escapeXml(detail)}</description>
       <styleUrl>#${s.state}</styleUrl>
       <Point><coordinates>${s.lng},${s.lat},0</coordinates></Point>
     </Placemark>`;

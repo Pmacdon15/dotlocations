@@ -10,7 +10,9 @@ export function AuthControls() {
     <UserButton />
   ) : (
     <SignInButton mode="modal">
-      <button className="rounded bg-white/10 px-3 py-1 hover:bg-white/20">Sign in</button>
+      <button type="button" className="rounded bg-white/10 px-3 py-1 hover:bg-white/20">
+        Sign in
+      </button>
     </SignInButton>
   );
 }

@@ -8,8 +8,7 @@ import { headers } from "next/headers";
  */
 export async function clientHash(): Promise<string> {
   const h = await headers();
-  const ip =
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
   const salt = process.env.RATE_LIMIT_SALT ?? process.env.CRON_SECRET ?? "dotlocations";
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
 }

@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { toPlace } from "@/lib/ingest/locate-post";
 
-const base = { found: true, lat: 51.0, lng: -114.2, description: "Glenmore WB east of Stoney", ambiguous: false, confidence: 0.9 };
+const base = {
+  found: true,
+  lat: 51.0,
+  lng: -114.2,
+  description: "Glenmore WB east of Stoney",
+  ambiguous: false,
+  confidence: 0.9,
+};
 
 describe("toPlace", () => {
   it("keeps a confident placement as precise", () =>
-    expect(toPlace(base)).toEqual({ lat: 51.0, lng: -114.2, displayName: base.description, precise: true, confidence: 0.9 }));
+    expect(toPlace(base)).toEqual({
+      lat: 51.0,
+      lng: -114.2,
+      displayName: base.description,
+      precise: true,
+      confidence: 0.9,
+    }));
 
   it("caps an ambiguous placement and marks it not precise", () =>
     expect(toPlace({ ...base, ambiguous: true })).toMatchObject({ precise: false, confidence: 0.6 }));
