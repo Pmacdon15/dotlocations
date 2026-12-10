@@ -241,7 +241,7 @@ function ReportForm({
           <select
             value={direction}
             onChange={(e) => setDirection(e.target.value as Direction | "")}
-            className="ml-2 rounded bg-transparent border border-slate-300 dark:border-slate-600 px-2 py-1"
+            className="ml-2 rounded border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
           >
             <option value="">Not sure</option>
             {DIRECTIONS.map((d) => (
