@@ -1,7 +1,7 @@
 import { sleep } from "workflow";
-import { PLATFORM_LABELS, SOURCES, isAcceptedSighting, shouldPollSource, type Source } from "@/lib/ingest/sources";
-import type { SocialPost } from "@/lib/ingest/scrapecreators";
 import type { Place } from "@/lib/ingest/geocode";
+import type { SocialPost } from "@/lib/ingest/scrapecreators";
+import { isAcceptedSighting, PLATFORM_LABELS, SOURCES, type Source, shouldPollSource } from "@/lib/ingest/sources";
 
 /**
  * Polls enabled sources on their configured hourly cadences, `polls` times.
@@ -190,8 +190,7 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   if (!isAcceptedSighting(parsed, source)) return save("not_sighting", parsed);
 
   const query =
-    parsed.geocode_query ??
-    [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
+    parsed.geocode_query ?? [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
   // Opus reads direction and "just before" the way a person would; the
   // geocoder is the fallback when it can't place the post or errors.
   let place: Place | null = await locatePost(post.text ?? "", parsed, sourceContext).catch((err) => {

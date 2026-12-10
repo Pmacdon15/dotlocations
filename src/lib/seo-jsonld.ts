@@ -1,10 +1,4 @@
-import {
-  HOME_FAQS,
-  SITE_ALTERNATE_NAMES,
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_URL,
-} from "@/lib/site";
+import { HOME_FAQS, SITE_ALTERNATE_NAMES, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export type JsonLdObject = Record<string, unknown>;
 

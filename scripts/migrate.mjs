@@ -11,7 +11,7 @@
 // since some were applied by hand before this script existed.
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Pool, neonConfig } from "@neondatabase/serverless";
+import { neonConfig, Pool } from "@neondatabase/serverless";
 
 const force = process.argv.includes("--force");
 if (process.env.VERCEL_ENV !== "production" && !force) {

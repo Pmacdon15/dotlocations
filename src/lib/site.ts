@@ -7,8 +7,7 @@ export const SITE_ALTERNATE_NAMES = ["Alberta DOT Watch", "Alberta DOT Locations
 export const SITE_TITLE = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map";
 export const SITE_DESCRIPTION =
   "Live community map of DOT, CVSE, commercial vehicle inspection, and weigh scale check locations across Alberta highways. Anonymous real-time sightings and live KML feed.";
-export const SITE_OG_ALT =
-  "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map (abdotwatch.com)";
+export const SITE_OG_ALT = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map (abdotwatch.com)";
 
 export const SITE_KEYWORDS = [
   "Alberta DOT locations",
@@ -38,7 +37,7 @@ export const HOME_FAQS: readonly FaqItem[] = [
   {
     question: "How long do Alberta DOT and CVSE sightings stay on the map?",
     answer:
-      "Red pins were reported or confirmed within the last 4 hours. Grey pins are unconfirmed (4 to 12 hours old, or marked \"Not there\"). After 12 hours without a new confirmation, sightings automatically disappear. Any new report within 500 metres or a \"Still there\" tap restarts the timer.",
+      'Red pins were reported or confirmed within the last 4 hours. Grey pins are unconfirmed (4 to 12 hours old, or marked "Not there"). After 12 hours without a new confirmation, sightings automatically disappear. Any new report within 500 metres or a "Still there" tap restarts the timer.',
   },
   {
     question: "Are DOT sighting reports anonymous?",
@@ -48,7 +47,7 @@ export const HOME_FAQS: readonly FaqItem[] = [
   {
     question: "How do I view live Alberta DOT pins in Google Maps or Google Earth?",
     answer:
-      "Every sighting card includes a direct \"Open in Google Maps\" link, and you can subscribe to the live KML feed at https://abdotwatch.com/sightings.kml in Google My Maps or Google Earth.",
+      'Every sighting card includes a direct "Open in Google Maps" link, and you can subscribe to the live KML feed at https://abdotwatch.com/sightings.kml in Google My Maps or Google Earth.',
   },
   {
     question: "Which Alberta highways and cities does AB DOT Watch cover?",
@@ -62,11 +61,7 @@ export const HOME_FAQS: readonly FaqItem[] = [
   },
 ];
 
-export function buildPageMetadata(input: {
-  title: string;
-  description: string;
-  path: `/${string}`;
-}): Metadata {
+export function buildPageMetadata(input: { title: string; description: string; path: `/${string}` }): Metadata {
   const fullTitle = `${input.title} | ${SITE_NAME}`;
   return {
     title: input.title,

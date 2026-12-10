@@ -9,14 +9,7 @@
  * are listed but disabled: flipping `enabled` on one would only spend credits
  * on failed requests.
  */
-export type SourcePlatform =
-  | "facebook"
-  | "reddit"
-  | "x"
-  | "instagram"
-  | "threads"
-  | "bluesky"
-  | "tiktok";
+export type SourcePlatform = "facebook" | "reddit" | "x" | "instagram" | "threads" | "bluesky" | "tiktok";
 
 export const PLATFORM_LABELS: Record<SourcePlatform, string> = {
   facebook: "Facebook",
@@ -216,7 +209,8 @@ export const SOURCES: Source[] = [
     name: "X — Alberta cities & highways DOT check",
     platform: "x",
     kind: "x-search",
-    query: '(Calgary OR Edmonton OR "Hwy 2" OR QE2 OR Deerfoot OR Stoney OR Henday OR Yellowhead) ("DOT" OR "check stop" OR "CVSE")',
+    query:
+      '(Calgary OR Edmonton OR "Hwy 2" OR QE2 OR Deerfoot OR Stoney OR Henday OR Yellowhead) ("DOT" OR "check stop" OR "CVSE")',
     postsPerPoll: 15,
     everyPolls: 1,
     requireAlbertaContext: true,
@@ -507,7 +501,12 @@ function inferPlatformFromUrl(raw: string): SourcePlatform | null {
       return "x";
     }
     if (host === "instagram.com" || host.endsWith(".instagram.com")) return "instagram";
-    if (host === "threads.net" || host.endsWith(".threads.net") || host === "threads.com" || host.endsWith(".threads.com")) {
+    if (
+      host === "threads.net" ||
+      host.endsWith(".threads.net") ||
+      host === "threads.com" ||
+      host.endsWith(".threads.com")
+    ) {
       return "threads";
     }
     if (host === "bsky.app" || host.endsWith(".bsky.app")) return "bluesky";

@@ -1,7 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
-import { sourceLinkFor, type SourceLink } from "@/lib/ingest/sources";
+import { type SourceLink, sourceLinkFor } from "@/lib/ingest/sources";
 
 export type Sighting = {
   id: string;

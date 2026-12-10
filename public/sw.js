@@ -47,11 +47,7 @@ self.addEventListener("fetch", (event) => {
 
   // Page loads: always network. Only if the network is down, show the offline page.
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() =>
-        caches.match(OFFLINE_URL).then((res) => res || Response.error()),
-      ),
-    );
+    event.respondWith(fetch(request).catch(() => caches.match(OFFLINE_URL).then((res) => res || Response.error())));
     return;
   }
 

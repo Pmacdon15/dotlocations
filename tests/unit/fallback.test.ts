@@ -10,7 +10,7 @@ describe("withFallback", () => {
 
   it("logs and returns the fallback when the query throws", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const boom = new Error('column p.post_url does not exist');
+    const boom = new Error("column p.post_url does not exist");
     const result = await withFallback("sightings", [] as number[], async () => {
       throw boom;
     });

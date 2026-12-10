@@ -25,9 +25,7 @@ export type NewReport = {
  * within MERGE_RADIUS_M, the report joins it and restarts its clock — this is
  * what revives a greyed-out pin. Otherwise a new sighting is created.
  */
-export async function recordSighting(
-  input: NewReport,
-): Promise<{ sightingId: string; merged: boolean }> {
+export async function recordSighting(input: NewReport): Promise<{ sightingId: string; merged: boolean }> {
   const db = sql();
   const confirmedAt = (input.confirmedAt ?? new Date()).toISOString();
   const lowConfidence = input.lowConfidence ?? false;
@@ -110,10 +108,7 @@ export async function confirmSighting(input: {
   return true;
 }
 
-export type NotThereResult =
-  | { status: "recorded" }
-  | { status: "already_voted" }
-  | { status: "not_found" };
+export type NotThereResult = { status: "recorded" } | { status: "already_voted" } | { status: "not_found" };
 
 /**
  * "Not there": a vote that the spot is gone. Only votes made after the

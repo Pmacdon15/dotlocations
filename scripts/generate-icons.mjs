@@ -17,7 +17,9 @@ async function rounded(size) {
     `<svg width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${r}" fill="#fff"/></svg>`,
   );
   const base = await square(size).toBuffer();
-  return sharp(base).composite([{ input: mask, blend: "dest-in" }]).png();
+  return sharp(base)
+    .composite([{ input: mask, blend: "dest-in" }])
+    .png();
 }
 
 const out = (p) => new URL(p, root).pathname;

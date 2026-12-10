@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MIN_CONFIDENCE,
-  MAIN_GROUP,
-  SOURCES,
-  type Source,
   enabledFacebookGroups,
   enabledSources,
   facebookLinkFor,
   isAcceptedSighting,
+  MAIN_GROUP,
+  SOURCES,
+  type Source,
   shouldPollSource,
   sourceById,
   sourceLinkFor,
@@ -21,9 +21,7 @@ describe("SOURCES registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
 
     const platforms = new Set(SOURCES.filter((s) => s.enabled).map((s) => s.platform));
-    expect(platforms).toEqual(
-      new Set(["facebook", "reddit", "x", "instagram", "threads", "bluesky", "tiktok"]),
-    );
+    expect(platforms).toEqual(new Set(["facebook", "reddit", "x", "instagram", "threads", "bluesky", "tiktok"]));
   });
 
   it("includes both public Facebook groups and all four requested subreddits", () => {
@@ -131,7 +129,11 @@ describe("SOURCES config (per-source settings)", () => {
   });
 
   it("keeps the private Facebook groups disabled", () => {
-    for (const id of ["fb-alberta-dot-photo-radar-watch", "fb-western-canada-dot-watch", "fb-southern-alberta-dot-sightings"]) {
+    for (const id of [
+      "fb-alberta-dot-photo-radar-watch",
+      "fb-western-canada-dot-watch",
+      "fb-southern-alberta-dot-sightings",
+    ]) {
       expect(sourceById(id)?.enabled).toBe(false);
     }
   });
@@ -179,6 +181,8 @@ describe("isAcceptedSighting", () => {
     expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.39 }, MAIN_GROUP)).toBe(false);
   });
   it("holds Ask the D.O.T. to a stricter bar than the sightings group", () => {
-    expect(sourceById("fb-ask-the-dot")?.minConfidence).toBeGreaterThan(MAIN_GROUP.minConfidence ?? DEFAULT_MIN_CONFIDENCE);
+    expect(sourceById("fb-ask-the-dot")?.minConfidence).toBeGreaterThan(
+      MAIN_GROUP.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
+    );
   });
 });

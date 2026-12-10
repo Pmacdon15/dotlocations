@@ -75,7 +75,13 @@ export function normalizeLocationQuery(raw: string): string {
 function zoomForType(type?: string, osmKey?: string, osmValue?: string): number {
   if (type === "county" || type === "state") return 10;
   if (type === "city" || type === "town" || osmValue === "city" || osmValue === "town") return 11;
-  if (type === "village" || type === "locality" || type === "district" || osmValue === "village" || osmValue === "hamlet") {
+  if (
+    type === "village" ||
+    type === "locality" ||
+    type === "district" ||
+    osmValue === "village" ||
+    osmValue === "hamlet"
+  ) {
     return 12;
   }
   if (type === "house" || osmKey === "highway") return 13;
@@ -109,9 +115,7 @@ export function parsePhotonResponse(data: PhotonResponse, limit = 6): LocationSu
     if (!baseName) continue;
 
     const name =
-      isCounty && !/\b(county|district|municipality|m\.?d\.?)\b/i.test(baseName)
-        ? `${baseName} County`
-        : baseName;
+      isCounty && !/\b(county|district|municipality|m\.?d\.?)\b/i.test(baseName) ? `${baseName} County` : baseName;
 
     const subtitleParts: string[] = [];
     const addPart = (value?: string) => {
@@ -143,10 +147,7 @@ export function parsePhotonResponse(data: PhotonResponse, limit = 6): LocationSu
     );
     if (dup) continue;
 
-    const id =
-      p.osm_type && p.osm_id != null
-        ? `${p.osm_type}:${p.osm_id}`
-        : `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    const id = p.osm_type && p.osm_id != null ? `${p.osm_type}:${p.osm_id}` : `${lat.toFixed(5)},${lng.toFixed(5)}`;
 
     results.push({
       id,
@@ -173,7 +174,10 @@ export function parseNominatimResponse(hits: NominatimHit[], limit = 6): Locatio
 
     const addr = hit.address;
     const streetAddress = [addr?.house_number, addr?.road].filter(Boolean).join(" ").trim();
-    const parts = hit.display_name.split(",").map((s) => s.trim()).filter(Boolean);
+    const parts = hit.display_name
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const name = hit.name?.trim() || streetAddress || parts[0];
     if (!name) continue;
 

@@ -27,7 +27,9 @@ const NOW = Date.parse("2026-12-09T18:00:00Z");
 
 describe("toGroupPost", () => {
   it("maps id, text, time and link", () =>
-    expect(toGroupPost({ id: 123, text: " Check stop on Hwy 2 ", publishTime: 1796840000, url: "https://fb/x" })).toEqual({
+    expect(
+      toGroupPost({ id: 123, text: " Check stop on Hwy 2 ", publishTime: 1796840000, url: "https://fb/x" }),
+    ).toEqual({
       id: "123",
       text: "Check stop on Hwy 2",
       postedAt: new Date(1796840000 * 1000).toISOString(),
@@ -151,7 +153,9 @@ describe("platform normalizers", () => {
       permalink: "https://bsky.app/profile/trucker.bsky.social/post/3lqdfq7fkvm2g",
     });
 
-    expect(toBlueskyPost({ url: "https://bsky.app/profile/trucker.bsky.social", description: "profile" }, NOW)).toBeNull();
+    expect(
+      toBlueskyPost({ url: "https://bsky.app/profile/trucker.bsky.social", description: "profile" }, NOW),
+    ).toBeNull();
     expect(toBlueskyPost({ url: "https://example.com/profile/a/post/b", description: "other" }, NOW)).toBeNull();
   });
 
@@ -321,7 +325,11 @@ describe("ScrapeCreators HTTP fetchers", () => {
       ),
     );
 
-    const posts = await fetchInstagramHashtagPosts({ hashtag: "#AlbertaDOT", datePosted: "last-day", postsPerPoll: 10 });
+    const posts = await fetchInstagramHashtagPosts({
+      hashtag: "#AlbertaDOT",
+      datePosted: "last-day",
+      postsPerPoll: 10,
+    });
     expect(posts[0].permalink).toBe("https://www.instagram.com/p/ABC/");
     const url = new URL(fetchMock.mock.calls[0][0]);
     expect(url.pathname).toBe("/v1/instagram/search/hashtag");
@@ -334,7 +342,15 @@ describe("ScrapeCreators HTTP fetchers", () => {
       new Response(
         JSON.stringify({
           success: true,
-          posts: [{ id: "th1", code: "C1", user: { username: "ab" }, caption: { text: "DOT sting Hwy 2" }, taken_at: 1796839200 }],
+          posts: [
+            {
+              id: "th1",
+              code: "C1",
+              user: { username: "ab" },
+              caption: { text: "DOT sting Hwy 2" },
+              taken_at: 1796839200,
+            },
+          ],
         }),
       ),
     );
@@ -408,7 +424,9 @@ describe("ScrapeCreators HTTP fetchers", () => {
     for (const source of SOURCES) {
       if (representativeKinds.has(source.kind)) continue;
       representativeKinds.add(source.kind);
-      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, posts: [], results: [], search_item_list: [] })));
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ success: true, posts: [], results: [], search_item_list: [] })),
+      );
       await expect(fetchSourcePosts(source)).resolves.toEqual([]);
     }
     expect(representativeKinds.size).toBe(7);
@@ -417,7 +435,9 @@ describe("ScrapeCreators HTTP fetchers", () => {
 
 describe("safePostUrl / safeFacebookUrl", () => {
   it("keeps https Facebook links", () =>
-    expect(safeFacebookUrl("https://www.facebook.com/groups/1/posts/2/")).toBe("https://www.facebook.com/groups/1/posts/2/"));
+    expect(safeFacebookUrl("https://www.facebook.com/groups/1/posts/2/")).toBe(
+      "https://www.facebook.com/groups/1/posts/2/",
+    ));
 
   it("validates hosts per platform", () => {
     expect(safePostUrl("https://www.reddit.com/r/Calgary/comments/1/x/", "reddit")).toBe(
@@ -426,8 +446,12 @@ describe("safePostUrl / safeFacebookUrl", () => {
     expect(safePostUrl("https://x.com/user/status/123", "x")).toBe("https://x.com/user/status/123");
     expect(safePostUrl("https://twitter.com/user/status/123", "x")).toBe("https://twitter.com/user/status/123");
     expect(safePostUrl("https://www.instagram.com/reel/ABC/", "instagram")).toBe("https://www.instagram.com/reel/ABC/");
-    expect(safePostUrl("https://www.threads.com/@user/post/ABC", "threads")).toBe("https://www.threads.com/@user/post/ABC");
-    expect(safePostUrl("https://www.threads.net/@user/post/ABC", "threads")).toBe("https://www.threads.net/@user/post/ABC");
+    expect(safePostUrl("https://www.threads.com/@user/post/ABC", "threads")).toBe(
+      "https://www.threads.com/@user/post/ABC",
+    );
+    expect(safePostUrl("https://www.threads.net/@user/post/ABC", "threads")).toBe(
+      "https://www.threads.net/@user/post/ABC",
+    );
     expect(safePostUrl("https://bsky.app/profile/u/post/123", "bluesky")).toBe("https://bsky.app/profile/u/post/123");
     expect(safePostUrl("https://www.tiktok.com/@u/video/123", "tiktok")).toBe("https://www.tiktok.com/@u/video/123");
 

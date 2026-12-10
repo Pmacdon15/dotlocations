@@ -1,12 +1,12 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
-import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
-import { matchAiBot } from "@/lib/ai-bots";
+import { type NextFetchEvent, type NextRequest, NextResponse } from "next/server";
 import {
+  type AiRateLimitResult,
   aiRateLimitedResponse,
   applyAiRateLimitHeaders,
   checkAiBotRateLimit,
-  type AiRateLimitResult,
 } from "@/lib/ai-bot-rate-limit";
+import { matchAiBot } from "@/lib/ai-bots";
 
 const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 const clerk = authEnabled ? clerkMiddleware() : null;

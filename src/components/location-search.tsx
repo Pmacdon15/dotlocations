@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Sighting } from "@/dal/sightings";
-import type { LocationSuggestion } from "@/lib/location-search";
 import { timeAgo } from "@/lib/lifecycle";
+import type { LocationSuggestion } from "@/lib/location-search";
 import { matchSightings } from "@/lib/nearby";
 
 export type VisibleSighting = Sighting & { state: "active" | "unconfirmed" };
@@ -22,13 +22,7 @@ type Option =
 
 const DEBOUNCE_MS = 220;
 
-export function LocationSearch({
-  sightings,
-  now,
-  bias,
-  onSelectPlace,
-  onSelectSighting,
-}: Props) {
+export function LocationSearch({ sightings, now, bias, onSelectPlace, onSelectSighting }: Props) {
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -205,8 +199,7 @@ export function LocationSearch({
 
   const trimmed = query.trim();
   const showDropdown = open && trimmed.length >= 2;
-  const activeOptionId =
-    activeIndex >= 0 && options[activeIndex] ? `${listboxId}-${activeIndex}` : undefined;
+  const activeOptionId = activeIndex >= 0 && options[activeIndex] ? `${listboxId}-${activeIndex}` : undefined;
 
   return (
     <div ref={containerRef} className="mb-3">
@@ -298,8 +291,7 @@ export function LocationSearch({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{sightingLabel(s)}</span>
                         <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                          {s.state === "active" ? "Confirmed" : "Unconfirmed"} ·{" "}
-                          {timeAgo(s.lastConfirmedAt, now)}
+                          {s.state === "active" ? "Confirmed" : "Unconfirmed"} · {timeAgo(s.lastConfirmedAt, now)}
                         </span>
                       </span>
                     </button>
@@ -309,7 +301,11 @@ export function LocationSearch({
             ) : null}
 
             {places.length > 0 ? (
-              <div className={matchedSightings.length > 0 ? "mt-1 border-t border-slate-100 pt-1 dark:border-slate-800" : ""}>
+              <div
+                className={
+                  matchedSightings.length > 0 ? "mt-1 border-t border-slate-100 pt-1 dark:border-slate-800" : ""
+                }
+              >
                 <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   Alberta locations
                 </p>
@@ -359,9 +355,7 @@ export function LocationSearch({
             ) : null}
 
             {loading ? (
-              <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
-                Searching Alberta…
-              </p>
+              <p className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">Searching Alberta…</p>
             ) : degraded ? (
               <p className="px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
                 Location lookup is temporarily busy. Try again in a moment.

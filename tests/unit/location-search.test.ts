@@ -225,21 +225,19 @@ describe("searchAlbertaLocations", () => {
   });
 
   it("falls back to Nominatim when Photon fails", async () => {
-    fetchMock
-      .mockRejectedValueOnce(new Error("network down"))
-      .mockResolvedValueOnce(
-        json([
-          {
-            place_id: 7,
-            lat: "51.0447",
-            lon: "-114.0719",
-            name: "Calgary",
-            display_name: "Calgary, Alberta, Canada",
-            type: "city",
-            address: { city: "Calgary", state: "Alberta" },
-          },
-        ]),
-      );
+    fetchMock.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce(
+      json([
+        {
+          place_id: 7,
+          lat: "51.0447",
+          lon: "-114.0719",
+          name: "Calgary",
+          display_name: "Calgary, Alberta, Canada",
+          type: "city",
+          address: { city: "Calgary", state: "Alberta" },
+        },
+      ]),
+    );
 
     const res = await searchAlbertaLocations("Calgary");
     expect(res.degraded).toBe(false);
