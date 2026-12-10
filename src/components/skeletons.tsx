@@ -1,6 +1,10 @@
 export function ExplorerSkeleton() {
   return (
     <div className="mt-4" aria-busy="true" aria-label="Loading sightings">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+        <div className="h-10 flex-1 animate-pulse rounded-md bg-slate-200 dark:bg-slate-800" />
+        <div className="h-10 w-32 animate-pulse rounded-md bg-slate-200 dark:bg-slate-800" />
+      </div>
       <div className="h-[60vh] min-h-80 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />
       <h2 className="mt-6 text-lg font-semibold">Current sightings</h2>
       <ul className="mt-2 space-y-2">

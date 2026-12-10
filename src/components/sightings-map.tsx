@@ -15,7 +15,8 @@ import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
 import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
-import type { Draft, Moving, Selection } from "./sightings-explorer";
+import { CrosshairIcon } from "./location-search";
+import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 /** Advanced markers need a Map ID. DEMO_MAP_ID works for development. */
@@ -29,8 +30,13 @@ type Props = {
   focusKey: number;
   /** A sighting picked from the list: the map flies to it and opens its popup. */
   selected: Selection | null;
+  /** A focused location from "My location" or location search. */
+  focusSpot: FocusSpot | null;
   /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
   moving: Moving | null;
+  locatingUser: boolean;
+  onLocateMe: () => void;
+  onClearFocus: () => void;
   onPick: (spot: Draft) => void;
   onConfirm: (id: string) => void;
   onNotThere: (id: string) => void;
@@ -109,6 +115,24 @@ function TrafficToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) 
   );
 }
 
+/** Google-Maps-style on-map button that centers the map on the user's current location. */
+function LocateMeControl({ locating, onClick }: { locating: boolean; onClick: () => void }) {
+  return (
+    <MapControl position={ControlPosition.RIGHT_BOTTOM}>
+      <button
+        type="button"
+        disabled={locating}
+        onClick={onClick}
+        title="Focus on my location"
+        aria-label="Focus on my location"
+        className="m-2.5 flex h-10 w-10 items-center justify-center rounded-sm bg-white text-slate-800 shadow-md hover:bg-slate-100 disabled:opacity-60"
+      >
+        <CrosshairIcon className={`h-5 w-5 ${locating ? "animate-pulse text-blue-600" : ""}`} />
+      </button>
+    </MapControl>
+  );
+}
+
 /** Pans and zooms to the draft pin whenever focusKey changes. */
 function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number }) {
   const map = useMap();
@@ -135,13 +159,30 @@ function FlyToSelected({ target }: { target: { lat: number; lng: number; key: nu
   return null;
 }
 
+/** Pans and zooms to the focused user or searched location whenever focusSpot.key changes. */
+function FlyToFocus({ focusSpot }: { focusSpot: FocusSpot | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !focusSpot) return;
+    map.panTo({ lat: focusSpot.lat, lng: focusSpot.lng });
+    map.setZoom(focusSpot.zoom);
+    // Only react to a new focus request, not re-renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusSpot?.key]);
+  return null;
+}
+
 export default function SightingsMap({
   sightings,
   now,
   draft,
   focusKey,
   selected,
+  focusSpot,
   moving,
+  locatingUser,
+  onLocateMe,
+  onClearFocus,
   onPick,
   onConfirm,
   onNotThere,
@@ -150,12 +191,20 @@ export default function SightingsMap({
 }: Props) {
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [focusPopupOpen, setFocusPopupOpen] = useState(false);
   const [traffic, setTraffic] = useState(true);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
   const [seenKey, setSeenKey] = useState<number | null>(null);
   if (selected && selected.key !== seenKey) {
     setSeenKey(selected.key);
     setOpenId(selected.id);
+    setFocusPopupOpen(false);
+  }
+  const [seenFocusKey, setSeenFocusKey] = useState<number | null>(null);
+  if (focusSpot && focusSpot.key !== seenFocusKey) {
+    setSeenFocusKey(focusSpot.key);
+    setOpenId(null);
+    setFocusPopupOpen(false);
   }
   const picked = selected ? sightings.find((s) => s.id === selected.id) : undefined;
   const flyTarget = picked && selected ? { lat: picked.lat, lng: picked.lng, key: selected.key } : null;
@@ -194,14 +243,17 @@ export default function SightingsMap({
           const ll = e.detail.latLng;
           if (!ll) return;
           setOpenId(null);
+          setFocusPopupOpen(false);
           onPick({ lat: ll.lat, lng: ll.lng });
         }}
       >
         <AlbertaOutline dark={dark} />
         {traffic ? <TrafficLayer /> : null}
         <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} />
+        <LocateMeControl locating={locatingUser} onClick={onLocateMe} />
         <FlyToDraft draft={draft} focusKey={focusKey} />
         <FlyToSelected target={flyTarget} />
+        <FlyToFocus focusSpot={focusSpot} />
 
         {sightings.map((s) => {
           const active = s.state === "active";
@@ -214,7 +266,10 @@ export default function SightingsMap({
               title={s.label || s.road || "Reported location"}
               anchorLeft="-50%"
               anchorTop="-50%"
-              onClick={() => setOpenId(s.id)}
+              onClick={() => {
+                setFocusPopupOpen(false);
+                setOpenId(s.id);
+              }}
             >
               <span
                 className={`block rounded-full border-2 ${beingMoved ? "opacity-40" : ""} ${
@@ -301,6 +356,56 @@ export default function SightingsMap({
           </InfoWindow>
         ) : null}
 
+        {focusSpot ? (
+          <AdvancedMarker
+            position={{ lat: focusSpot.lat, lng: focusSpot.lng }}
+            zIndex={500}
+            title={focusSpot.label}
+            anchorLeft={focusSpot.kind === "user" ? "-50%" : undefined}
+            anchorTop={focusSpot.kind === "user" ? "-50%" : undefined}
+            onClick={() => {
+              setOpenId(null);
+              setFocusPopupOpen(true);
+            }}
+          >
+            {focusSpot.kind === "user" ? <UserLocationDot /> : <SearchPin />}
+          </AdvancedMarker>
+        ) : null}
+
+        {focusSpot && focusPopupOpen ? (
+          <InfoWindow
+            position={{ lat: focusSpot.lat, lng: focusSpot.lng }}
+            pixelOffset={focusSpot.kind === "user" ? [0, -12] : [0, -34]}
+            onCloseClick={() => setFocusPopupOpen(false)}
+            headerContent={<p className="font-semibold text-slate-900">{focusSpot.label}</p>}
+          >
+            <div className="space-y-1.5 text-sm text-slate-900">
+              <p className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusPopupOpen(false);
+                    onPick({ lat: focusSpot.lat, lng: focusSpot.lng });
+                  }}
+                  className="text-blue-700 underline"
+                >
+                  Report a sighting here
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusPopupOpen(false);
+                    onClearFocus();
+                  }}
+                  className="text-slate-600 underline"
+                >
+                  Clear
+                </button>
+              </p>
+            </div>
+          </InfoWindow>
+        ) : null}
+
         {draft ? (
           <AdvancedMarker
             position={draft}
@@ -317,6 +422,31 @@ export default function SightingsMap({
         ) : null}
       </Map>
     </APIProvider>
+  );
+}
+
+/** Google-Maps-style pulsing blue dot for the user's current location. */
+function UserLocationDot() {
+  return (
+    <span className="relative flex h-5 w-5 items-center justify-center">
+      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-60" />
+      <span className="relative inline-flex h-4 w-4 rounded-full border-2 border-white bg-blue-600 shadow-md" />
+    </span>
+  );
+}
+
+/** A compact emerald teardrop pin for a searched location (distinct from the blue report pin). */
+function SearchPin() {
+  return (
+    <svg width="28" height="38" viewBox="0 0 36 48" aria-hidden className="drop-shadow-md">
+      <path
+        d="M18 47C18 47 34 29.5 34 18A16 16 0 0 0 2 18C2 29.5 18 47 18 47Z"
+        fill="#0d9488"
+        stroke="#115e59"
+        strokeWidth="2"
+      />
+      <circle cx="18" cy="18" r="5.5" fill="white" />
+    </svg>
   );
 }
 

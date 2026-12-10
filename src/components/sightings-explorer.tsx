@@ -2,15 +2,25 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { use, useRef, useState, useTransition } from "react";
+import { use, useMemo, useRef, useState, useTransition } from "react";
 import { confirmStillThere, reportNotThere, reportSighting, type ActionResult } from "@/app/actions";
 import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
 import { MAIN_GROUP } from "@/lib/ingest/sources";
 import { DIRECTIONS, distanceMeters, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
+import type { LocationSuggestion } from "@/lib/location-search";
 import { MOVE_RULES } from "@/lib/move-rules";
 import { notThereText, sightingState, timeAgo } from "@/lib/lifecycle";
+import {
+  DEFAULT_NEARBY_RADIUS_KM,
+  NEARBY_RADII_KM,
+  compassDirection,
+  formatDistance,
+  summarizeNearby,
+  type NearbyRadiusKm,
+} from "@/lib/nearby";
+import { LocationSearch, type VisibleSighting } from "./location-search";
 import { useNow } from "./use-now";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
@@ -23,6 +33,15 @@ export type Draft = { lat: number; lng: number };
 export type Selection = { id: string; key: number };
 /** A sighting whose pin is being moved with "Adjust location"; the blue draft pin is its new spot. */
 export type Moving = { id: string; name: string; from: Draft };
+/** A user-located or searched spot; `key` changes on each focus so re-picking re-centers the map. */
+export type FocusSpot = {
+  lat: number;
+  lng: number;
+  label: string;
+  kind: "user" | "search";
+  zoom: number;
+  key: number;
+};
 
 export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: Promise<Fallible<Sighting[]>> }) {
   const { data: all, failed: loadFailed } = use(sightingsPromise);
@@ -32,15 +51,50 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   const [moving, setMoving] = useState<Moving | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [focusSpot, setFocusSpot] = useState<FocusSpot | null>(null);
+  const [userCoords, setUserCoords] = useState<Draft | null>(null);
+  const [locatingFocus, setLocatingFocus] = useState(false);
+  const [locationNote, setLocationNote] = useState<string | null>(null);
+  const [nearbyRadiusKm, setNearbyRadiusKm] = useState<NearbyRadiusKm>(DEFAULT_NEARBY_RADIUS_KM);
+  const [sortBy, setSortBy] = useState<"nearest" | "recent">("nearest");
   const mapRef = useRef<HTMLDivElement>(null);
   const [locating, setLocating] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const visible = all
-    .map((s) => ({ ...s, state: sightingState(s.lastConfirmedAt, now, s.notThereVotes) }))
-    .filter((s) => s.state !== "gone");
+  const visible = useMemo<VisibleSighting[]>(() => {
+    const out: VisibleSighting[] = [];
+    for (const s of all) {
+      const state = sightingState(s.lastConfirmedAt, now, s.notThereVotes);
+      if (state !== "gone") out.push({ ...s, state });
+    }
+    return out;
+  }, [all, now]);
+
+  const nearby = useMemo(
+    () => (focusSpot ? summarizeNearby(focusSpot, visible, nearbyRadiusKm) : null),
+    [focusSpot, visible, nearbyRadiusKm],
+  );
+
+  const orderedSightings = useMemo(() => {
+    if (!focusSpot) {
+      return visible.map((s) => ({ ...s, distanceLabel: null as string | null }));
+    }
+    const annotated = visible.map((s) => {
+      const dist = distanceMeters(focusSpot, s);
+      const bearing = compassDirection(focusSpot, s);
+      return {
+        ...s,
+        distanceM: dist,
+        distanceLabel: `${formatDistance(dist)} ${bearing}`,
+      };
+    });
+    if (sortBy === "nearest") {
+      annotated.sort((a, b) => a.distanceM - b.distanceM);
+    }
+    return annotated;
+  }, [visible, focusSpot, sortBy]);
 
   function run(action: () => Promise<ActionResult>) {
     startTransition(async () => {
@@ -84,6 +138,65 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
     setHint(null);
   }
 
+  /** Focuses the map on a searched Alberta place and surfaces nearby DOT sightings. */
+  function selectPlace(place: LocationSuggestion) {
+    setLocationNote(null);
+    setSortBy("nearest");
+    setFocusSpot((prev) => ({
+      lat: place.lat,
+      lng: place.lng,
+      label: place.label,
+      kind: "search",
+      zoom: place.zoom,
+      key: (prev?.key ?? 0) + 1,
+    }));
+    scrollToMap();
+  }
+
+  /** Centers the map on the user's current location and shows nearby DOT sightings. */
+  function locateMe() {
+    setLocationNote(null);
+    if (!navigator.geolocation) {
+      setLocationNote("Your browser can't share its location. Try searching for a town or highway above.");
+      return;
+    }
+    setLocatingFocus(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocatingFocus(false);
+        const spot = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (!isInAlberta(spot.lat, spot.lng)) {
+          setLocationNote("You appear to be outside Alberta right now. Try searching for an Alberta town or highway above.");
+          return;
+        }
+        setUserCoords(spot);
+        setSortBy("nearest");
+        setFocusSpot((prev) => ({
+          ...spot,
+          label: "Your location",
+          kind: "user",
+          zoom: 12,
+          key: (prev?.key ?? 0) + 1,
+        }));
+        scrollToMap();
+      },
+      (err) => {
+        setLocatingFocus(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocationNote("Location permission was denied. Enable it in your browser or search for a location above.");
+        } else {
+          setLocationNote("Couldn't get your location right now. Try again or search for a location above.");
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
+  }
+
+  function clearFocus() {
+    setFocusSpot(null);
+    setLocationNote(null);
+  }
+
   /**
    * Starts a report: drops a draggable pin at the user's location when they share it.
    * Location is optional — without it they just tap the map.
@@ -102,6 +215,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         setLocating(false);
         const spot = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         if (!isInAlberta(spot.lat, spot.lng)) return fallback("You don't seem to be in Alberta right now.");
+        setUserCoords(spot);
         setDraft(spot);
         setFocusKey((k) => k + 1);
         setHint("Pin dropped at your location. Drag it to exactly where you saw them, or tap the map to move it.");
@@ -119,6 +233,23 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           again once the problem is fixed.
         </p>
       ) : null}
+
+      <LocationSearch
+        sightings={visible}
+        now={now}
+        bias={userCoords}
+        locating={locatingFocus}
+        onLocateMe={locateMe}
+        onSelectPlace={selectPlace}
+        onSelectSighting={(s) => showOnMap(s.id)}
+      />
+
+      {locationNote ? (
+        <p role="status" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          {locationNote}
+        </p>
+      ) : null}
+
       <div ref={mapRef} className="scroll-mt-4">
         <SightingsMap
           sightings={visible}
@@ -126,6 +257,10 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           draft={draft}
           focusKey={focusKey}
           selected={selected}
+          focusSpot={focusSpot}
+          locatingUser={locatingFocus}
+          onLocateMe={locateMe}
+          onClearFocus={clearFocus}
           onPick={(spot) => {
             setResult(null);
             if (isInAlberta(spot.lat, spot.lng)) {
@@ -147,6 +282,18 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           pending={pending}
         />
       </div>
+
+      {focusSpot && nearby ? (
+        <NearbySightingsPanel
+          focusSpot={focusSpot}
+          radiusKm={nearbyRadiusKm}
+          onRadiusChange={setNearbyRadiusKm}
+          onClear={clearFocus}
+          onSelect={showOnMap}
+          nearby={nearby}
+          now={now}
+        />
+      ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
@@ -191,8 +338,42 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         />
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-semibold">Current sightings</h2>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-semibold">Current sightings</h2>
+          {focusSpot && visible.length > 1 ? (
+            <div
+              role="group"
+              aria-label="Sort sightings"
+              className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
+            >
+              <button
+                type="button"
+                aria-pressed={sortBy === "nearest"}
+                onClick={() => setSortBy("nearest")}
+                className={`rounded px-2 py-1 font-medium ${
+                  sortBy === "nearest"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                }`}
+              >
+                Nearest
+              </button>
+              <button
+                type="button"
+                aria-pressed={sortBy === "recent"}
+                onClick={() => setSortBy("recent")}
+                className={`rounded px-2 py-1 font-medium ${
+                  sortBy === "recent"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                }`}
+              >
+                Most recent
+              </button>
+            </div>
+          ) : null}
+        </div>
         <a
           href={MAIN_GROUP.groupUrl}
           target="_blank"
@@ -202,13 +383,13 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           {MAIN_GROUP.name} on Facebook
         </a>
       </div>
-      {visible.length === 0 ? (
+      {orderedSightings.length === 0 ? (
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           {loadFailed ? "Sightings are temporarily unavailable." : "Nothing reported in the last 12 hours."}
         </p>
       ) : (
         <ul className="mt-2 space-y-2">
-          {visible.map((s) => (
+          {orderedSightings.map((s) => (
             <li
               key={s.id}
               className={`rounded-lg border bg-white p-3 dark:bg-slate-900 ${
@@ -225,14 +406,21 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                   aria-hidden
                 />
                 <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => showOnMap(s.id)}
-                    title="Show on the map"
-                    className="text-left font-medium hover:underline focus-visible:underline"
-                  >
-                    {sightingName(s)}
-                  </button>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => showOnMap(s.id)}
+                      title="Show on the map"
+                      className="text-left font-medium hover:underline focus-visible:underline"
+                    >
+                      {sightingName(s)}
+                    </button>
+                    {s.distanceLabel ? (
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        {s.distanceLabel}
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
                     {timeAgo(s.lastConfirmedAt, now)} · {s.confirmationCount} report
@@ -290,6 +478,128 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         </ul>
       )}
     </div>
+  );
+}
+
+function NearbySightingsPanel({
+  focusSpot,
+  radiusKm,
+  onRadiusChange,
+  onClear,
+  onSelect,
+  nearby,
+  now,
+}: {
+  focusSpot: FocusSpot;
+  radiusKm: NearbyRadiusKm;
+  onRadiusChange: (r: NearbyRadiusKm) => void;
+  onClear: () => void;
+  onSelect: (id: string) => void;
+  nearby: ReturnType<typeof summarizeNearby<VisibleSighting>>;
+  now: number;
+}) {
+  const { withinRadius, closestOutside, activeWithinCount } = nearby;
+  const unconfirmedCount = withinRadius.length - activeWithinCount;
+  const preview = withinRadius.slice(0, 5);
+
+  return (
+    <section
+      aria-label="Nearby DOT sightings"
+      className="mt-3 rounded-lg border border-blue-200 bg-blue-50/70 p-3 dark:border-blue-900 dark:bg-blue-950/40"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Nearby DOT spots · {focusSpot.label}
+          </h2>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            {withinRadius.length === 0
+              ? `No DOT sightings reported within ${radiusKm} km.`
+              : `${withinRadius.length} sighting${withinRadius.length === 1 ? "" : "s"} within ${radiusKm} km${
+                  unconfirmedCount > 0 && activeWithinCount > 0
+                    ? ` (${activeWithinCount} active, ${unconfirmedCount} unconfirmed)`
+                    : activeWithinCount > 0
+                      ? " (active)"
+                      : " (unconfirmed)"
+                }`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div
+            role="group"
+            aria-label="Nearby search radius"
+            className="inline-flex rounded-md border border-blue-200 bg-white p-0.5 text-xs dark:border-blue-800 dark:bg-slate-900"
+          >
+            {NEARBY_RADII_KM.map((km) => (
+              <button
+                key={km}
+                type="button"
+                aria-pressed={radiusKm === km}
+                onClick={() => onRadiusChange(km)}
+                className={`rounded px-2 py-0.5 font-medium ${
+                  radiusKm === km
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                }`}
+              >
+                {km} km
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={onClear}
+            className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-blue-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-blue-900/50 dark:hover:text-white"
+          >
+            Clear
+          </button>
+        </div>
+      </div>
+
+      {preview.length > 0 ? (
+        <ul className="mt-2.5 divide-y divide-blue-100 rounded-md border border-blue-100 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+          {preview.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(s.id)}
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800/70"
+              >
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    s.state === "active" ? "bg-red-600" : "bg-slate-400"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-slate-900 dark:text-slate-100">
+                    {sightingName(s)}
+                  </span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    {s.state === "active" ? "Confirmed" : "Unconfirmed"} {timeAgo(s.lastConfirmedAt, now)}
+                  </span>
+                </span>
+                <span className="shrink-0 text-xs font-semibold text-blue-700 dark:text-blue-400">
+                  {formatDistance(s.distanceM)} {s.bearing}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : closestOutside ? (
+        <p className="mt-2 text-xs text-slate-700 dark:text-slate-300">
+          Closest in Alberta:{" "}
+          <button
+            type="button"
+            onClick={() => onSelect(closestOutside.id)}
+            className="font-medium text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+          >
+            {sightingName(closestOutside)} ({formatDistance(closestOutside.distanceM)} {closestOutside.bearing})
+          </button>
+        </p>
+      ) : null}
+    </section>
   );
 }
 
