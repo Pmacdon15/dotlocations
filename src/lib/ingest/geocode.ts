@@ -168,7 +168,7 @@ function toPlace(hit: Hit): Place | null {
   return { lat, lng, displayName: hit.display_name, precise };
 }
 
-const USER_AGENT = "dotlocations.patmac.ca (Alberta DOT sightings map)";
+const USER_AGENT = "abdotwatch.com (Alberta DOT sightings map)";
 let lastRequest = 0;
 
 async function search(q: string, box: Box, limit: number): Promise<Hit[]> {
