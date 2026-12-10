@@ -19,6 +19,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       images: [`${SITE_URL}/opengraph-image`],
     },
     {
+      url: `${SITE_URL}/history`,
+      lastModified: now,
+      changeFrequency: "hourly",
+      priority: 0.9,
+    },
+    {
       url: `${SITE_URL}/sightings.kml`,
       lastModified: now,
       changeFrequency: "hourly",

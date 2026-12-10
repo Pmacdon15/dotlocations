@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { SightingsExplorer } from "@/components/sightings-explorer";
 import { ExplorerSkeleton } from "@/components/skeletons";
+import { ViewTabs } from "@/components/view-tabs";
 import { getVisibleSightings } from "@/dal/sightings";
 import { withFallback } from "@/lib/fallback";
 import { buildHomeJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
@@ -43,6 +44,8 @@ export default function HomePage() {
         For information only. We don&apos;t condone skipping or avoiding inspection stations or scales. Stop when
         directed, obey all traffic laws, and keep your vehicle compliant.
       </p>
+
+      <ViewTabs active="live" />
 
       <Suspense fallback={<ExplorerSkeleton />}>
         <SightingsExplorer sightings={sightings} />

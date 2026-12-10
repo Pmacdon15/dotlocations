@@ -22,6 +22,7 @@ import {
   northArrowLabel,
   northArrowRotation,
 } from "@/lib/geo";
+import { formatAlbertaTime, timeBeforeSnapshot } from "@/lib/history";
 import { notThereText, type SightingState, timeAgo } from "@/lib/lifecycle";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
@@ -32,23 +33,24 @@ const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 type Props = {
   sightings: (Sighting & { state: SightingState })[];
   now: number;
-  draft: Draft | null;
+  mode?: "live" | "history";
+  draft?: Draft | null;
   /** Bumped whenever the map should fly to the draft (e.g. after locating the user). */
-  focusKey: number;
+  focusKey?: number;
   /** A sighting picked from the list: the map flies to it and opens its popup. */
   selected: Selection | null;
   /** A focused location from "My location" or location search. */
   focusSpot: FocusSpot | null;
   /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
-  moving: Moving | null;
+  moving?: Moving | null;
   locatingUser: boolean;
   onLocateMe: () => void;
   onClearFocus: () => void;
-  onPick: (spot: Draft) => void;
-  onConfirm: (id: string) => void;
-  onNotThere: (id: string) => void;
-  onAdjust: (id: string) => void;
-  pending: boolean;
+  onPick?: (spot: Draft) => void;
+  onConfirm?: (id: string) => void;
+  onNotThere?: (id: string) => void;
+  onAdjust?: (id: string) => void;
+  pending?: boolean;
 };
 
 const MAP_CLASS = "z-0 h-[60vh] min-h-80 w-full overflow-hidden rounded-lg";
@@ -249,11 +251,12 @@ function FlyToFocus({ focusSpot }: { focusSpot: FocusSpot | null }) {
 export default function SightingsMap({
   sightings,
   now,
-  draft,
-  focusKey,
+  mode = "live",
+  draft = null,
+  focusKey = 0,
   selected,
   focusSpot,
-  moving,
+  moving = null,
   locatingUser,
   onLocateMe,
   onClearFocus,
@@ -261,12 +264,13 @@ export default function SightingsMap({
   onConfirm,
   onNotThere,
   onAdjust,
-  pending,
+  pending = false,
 }: Props) {
+  const isHistory = mode === "history";
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
-  const [traffic, setTraffic] = useState(true);
+  const [traffic, setTraffic] = useState(!isHistory);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
   const [seenKey, setSeenKey] = useState<number | null>(null);
   if (selected && selected.key !== seenKey) {
@@ -289,8 +293,9 @@ export default function SightingsMap({
       <div
         className={`${MAP_CLASS} flex items-center justify-center bg-slate-200 p-6 text-center text-sm dark:bg-slate-800`}
       >
-        The map isn&apos;t configured yet (missing NEXT_PUBLIC_GOOGLE_MAPS_API_KEY). You can still report at your
-        location below.
+        {isHistory
+          ? "The map isn't configured yet (missing NEXT_PUBLIC_GOOGLE_MAPS_API_KEY). You can still browse historical sightings below."
+          : "The map isn't configured yet (missing NEXT_PUBLIC_GOOGLE_MAPS_API_KEY). You can still report at your location below."}
       </div>
     );
   }
@@ -322,12 +327,12 @@ export default function SightingsMap({
           if (!ll) return;
           setOpenId(null);
           setFocusPopupOpen(false);
-          onPick({ lat: ll.lat, lng: ll.lng });
+          if (!isHistory && onPick) onPick({ lat: ll.lat, lng: ll.lng });
         }}
       >
         <AlbertaOutline dark={dark} />
-        {traffic ? <TrafficLayer /> : null}
-        <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} />
+        {!isHistory && traffic ? <TrafficLayer /> : null}
+        {!isHistory ? <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} /> : null}
         <NorthArrowControl />
         <LocateMeControl locating={locatingUser} onClick={onLocateMe} />
         <FlyToDraft draft={draft} focusKey={focusKey} />
@@ -377,14 +382,16 @@ export default function SightingsMap({
             <div className="space-y-1 text-sm text-slate-900">
               <p>
                 {open.state === "active" ? "Confirmed " : "Unconfirmed — last seen "}
-                {timeAgo(open.lastConfirmedAt, now)}
+                {isHistory
+                  ? `${timeBeforeSnapshot(open.lastConfirmedAt, now)} (${formatAlbertaTime(new Date(open.lastConfirmedAt).getTime())})`
+                  : timeAgo(open.lastConfirmedAt, now)}
               </p>
               <p>
                 {open.confirmationCount} report{open.confirmationCount === 1 ? "" : "s"}
                 {open.lowConfidence ? " · location approximate" : ""}
                 {open.notThereVotes ? ` · ${notThereText(open.notThereVotes)}` : ""}
               </p>
-              <p className="flex gap-3 pt-1">
+              <p className="flex flex-wrap gap-3 pt-1">
                 <a
                   className="text-blue-700 underline"
                   href={googleMapsUrl(open.lat, open.lng)}
@@ -407,35 +414,41 @@ export default function SightingsMap({
                         : `${open.sourceLink.platformLabel} group`}
                   </a>
                 ) : null}
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => onConfirm(open.id)}
-                  className="underline disabled:opacity-50"
-                >
-                  Still there
-                </button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => onNotThere(open.id)}
-                  className="underline disabled:opacity-50"
-                >
-                  Not there
-                </button>
+                {!isHistory && onConfirm ? (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => onConfirm(open.id)}
+                    className="underline disabled:opacity-50"
+                  >
+                    Still there
+                  </button>
+                ) : null}
+                {!isHistory && onNotThere ? (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => onNotThere(open.id)}
+                    className="underline disabled:opacity-50"
+                  >
+                    Not there
+                  </button>
+                ) : null}
               </p>
-              <p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenId(null);
-                    onAdjust(open.id);
-                  }}
-                  className="text-xs text-slate-600 underline"
-                >
-                  Wrong spot? Adjust location
-                </button>
-              </p>
+              {!isHistory && onAdjust ? (
+                <p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenId(null);
+                      onAdjust(open.id);
+                    }}
+                    className="text-xs text-slate-600 underline"
+                  >
+                    Wrong spot? Adjust location
+                  </button>
+                </p>
+              ) : null}
             </div>
           </InfoWindow>
         ) : null}
@@ -465,16 +478,18 @@ export default function SightingsMap({
           >
             <div className="space-y-1.5 text-sm text-slate-900">
               <p className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFocusPopupOpen(false);
-                    onPick({ lat: focusSpot.lat, lng: focusSpot.lng });
-                  }}
-                  className="text-blue-700 underline"
-                >
-                  Report a sighting here
-                </button>
+                {!isHistory && onPick ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusPopupOpen(false);
+                      onPick({ lat: focusSpot.lat, lng: focusSpot.lng });
+                    }}
+                    className="text-blue-700 underline"
+                  >
+                    Report a sighting here
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => {
@@ -490,7 +505,7 @@ export default function SightingsMap({
           </InfoWindow>
         ) : null}
 
-        {draft ? (
+        {!isHistory && draft && onPick ? (
           <AdvancedMarker
             position={draft}
             draggable

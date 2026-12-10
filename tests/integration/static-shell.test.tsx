@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SiteFooter } from "@/components/site-chrome";
+import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { renderShell, textOf } from "../helpers/render-page";
 
 /*
@@ -66,7 +66,7 @@ afterEach(() => {
 describe("static shell", () => {
   it("finds the app's pages", () => {
     const routes = pages.map((p) => p.route);
-    for (const route of ["/", "/faq", "/profile", "/privacy", "/terms"]) {
+    for (const route of ["/", "/history", "/faq", "/profile", "/privacy", "/terms"]) {
       expect(routes).toContain(route);
     }
   });
@@ -96,6 +96,24 @@ describe("static shell", () => {
     );
     expect(text).not.toContain("About AB DOT Watch & FAQ");
     expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('href="/history"');
+  });
+
+  it("keeps the history page's heading, view tabs, and skeleton in the shell", async () => {
+    const html = await shellOf(path.join(APP_DIR, "history/page.tsx"));
+    const text = textOf(html);
+    expect(text).toContain("DOT sighting history across Alberta");
+    expect(text).toContain("Sightings at selected time");
+    expect(text).toContain("Historical snapshots replay the same pin rules as the live map");
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/history"');
+  });
+
+  it("links to the History page from the site header", async () => {
+    const html = await renderShell(<SiteHeader />);
+    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/history"');
   });
 
   it("renders the FAQ page in its static shell", async () => {

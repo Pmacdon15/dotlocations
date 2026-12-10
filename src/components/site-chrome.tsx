@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AuthControls } from "@/components/auth-controls";
 import { InstallAppLink } from "@/components/install-app";
+import { SiteNavLinks } from "@/components/site-nav";
 import { authEnabled } from "@/lib/auth-config";
 
 /** Remove this (and its use in the root layout) when the site goes live. */
@@ -19,10 +20,8 @@ export function SiteHeader() {
         <Link href="/" className="font-semibold tracking-tight">
           Alberta DOT Locations
         </Link>
-        <nav className="ml-auto flex items-center gap-4 text-sm">
-          <Link href="/" className="hover:underline">
-            Map
-          </Link>
+        <nav aria-label="Primary" className="ml-auto flex items-center gap-4 text-sm">
+          <SiteNavLinks />
           {/* Profile link hidden for now; /profile still exists. Re-add:
               <Link href="/profile" className="hover:underline">Profile</Link> */}
           {authEnabled ? <AuthControls /> : null}
