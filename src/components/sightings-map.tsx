@@ -4,8 +4,10 @@ import {
   AdvancedMarker,
   APIProvider,
   ColorScheme,
+  ControlPosition,
   InfoWindow,
   Map,
+  MapControl,
   useMap,
 } from "@vis.gl/react-google-maps";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -79,6 +81,34 @@ function AlbertaOutline({ dark }: { dark: boolean }) {
   return null;
 }
 
+/** Google's live traffic layer (road colours). Not clickable, so markers and map clicks still work. */
+function TrafficLayer() {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const layer = new google.maps.TrafficLayer();
+    layer.setMap(map);
+    return () => layer.setMap(null);
+  }, [map]);
+  return null;
+}
+
+/** A small on-map button to turn the traffic layer on or off. */
+function TrafficToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <MapControl position={ControlPosition.TOP_LEFT}>
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={onToggle}
+        className="m-2.5 rounded-sm bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-md hover:bg-slate-100"
+      >
+        Traffic: {on ? "On" : "Off"}
+      </button>
+    </MapControl>
+  );
+}
+
 /** Pans and zooms to the draft pin whenever focusKey changes. */
 function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number }) {
   const map = useMap();
@@ -120,6 +150,7 @@ export default function SightingsMap({
 }: Props) {
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [traffic, setTraffic] = useState(true);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
   const [seenKey, setSeenKey] = useState<number | null>(null);
   if (selected && selected.key !== seenKey) {
@@ -167,6 +198,8 @@ export default function SightingsMap({
         }}
       >
         <AlbertaOutline dark={dark} />
+        {traffic ? <TrafficLayer /> : null}
+        <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} />
         <FlyToDraft draft={draft} focusKey={focusKey} />
         <FlyToSelected target={flyTarget} />
 
