@@ -10,6 +10,7 @@ import {
 } from "@vis.gl/react-google-maps";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
+import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
 import { timeAgo, type SightingState } from "@/lib/lifecycle";
 import type { Draft, Selection } from "./sightings-explorer";
@@ -45,6 +46,33 @@ function usePrefersDark() {
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
     () => false,
   );
+}
+
+const ALBERTA_PATH = ALBERTA_OUTLINE.map(([lat, lng]) => ({ lat, lng }));
+
+/**
+ * Draws a subtle outline (with a very faint fill) around Alberta. It is not
+ * clickable, so clicks fall through to the map and markers as before.
+ */
+function AlbertaOutline({ dark }: { dark: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const color = dark ? "#38bdf8" : "#2563eb"; // sky-400 on dark, blue-600 on light
+    const polygon = new google.maps.Polygon({
+      map,
+      paths: ALBERTA_PATH,
+      clickable: false,
+      strokeColor: color,
+      strokeOpacity: dark ? 0.7 : 0.6,
+      strokeWeight: 2,
+      fillColor: color,
+      fillOpacity: 0.04,
+      zIndex: 0,
+    });
+    return () => polygon.setMap(null);
+  }, [map, dark]);
+  return null;
 }
 
 /** Pans and zooms to the draft pin whenever focusKey changes. */
@@ -122,6 +150,7 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
           onPick({ lat: ll.lat, lng: ll.lng });
         }}
       >
+        <AlbertaOutline dark={dark} />
         <FlyToDraft draft={draft} focusKey={focusKey} />
         <FlyToSelected target={flyTarget} />
 
