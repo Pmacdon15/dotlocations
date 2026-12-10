@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InstallAppLink } from "@/components/install-app";
 import { AuthControls } from "@/components/auth-controls";
 import { authEnabled } from "@/lib/auth-config";
 import { MAIN_GROUP } from "@/lib/ingest/sources";
@@ -53,6 +54,7 @@ export function SiteFooter() {
         <Link href="/privacy" className="hover:underline">
           Privacy Policy
         </Link>
+        <InstallAppLink />
       </div>
     </footer>
   );
