@@ -26,9 +26,8 @@ export function SiteHeader() {
           <Link href="/" className="hover:underline">
             Map
           </Link>
-          <Link href="/profile" className="hover:underline">
-            Profile
-          </Link>
+          {/* Profile link hidden for now; /profile still exists. Re-add:
+              <Link href="/profile" className="hover:underline">Profile</Link> */}
           {authEnabled ? <AuthControls /> : null}
         </nav>
       </div>
