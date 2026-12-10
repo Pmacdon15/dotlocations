@@ -1,33 +1,38 @@
 import { sleep } from "workflow";
-import { SOURCES, type Source } from "@/lib/ingest/sources";
-import type { GroupPost } from "@/lib/ingest/scrapecreators";
+import { PLATFORM_LABELS, SOURCES, shouldPollSource, type Source } from "@/lib/ingest/sources";
+import type { SocialPost } from "@/lib/ingest/scrapecreators";
 import type { Place } from "@/lib/ingest/geocode";
 
 /**
- * Polls every source about once an hour, `polls` times. The daily cron (works
- * on any Vercel plan) starts a 24-poll run; the post-deploy kick starts one
- * that lasts until the next cron. Posts are deduped by ID, so an overlap
- * between runs costs nothing extra in AI calls.
+ * Polls enabled sources on their configured hourly cadences, `polls` times.
+ * The daily cron (works on any Vercel plan) starts a 24-poll run; the
+ * post-deploy kick starts one that lasts until the next cron. Posts are
+ * deduped by `(source_id, post_id)`, so an overlap between runs costs nothing
+ * extra in AI calls.
  */
 export async function pollSourcesForADay(polls = 24) {
   "use workflow";
 
   const summary: Record<string, number> = {};
   for (let i = 0; i < polls; i++) {
-    for (const source of SOURCES.filter((s) => s.enabled)) {
+    for (const source of SOURCES.filter((s) => shouldPollSource(s, i))) {
       // A failing source or post (after its step retries) is logged and
       // skipped, so it can't end the run. Unrecorded posts are tried again
       // on the next poll.
-      let posts: GroupPost[] = [];
+      let batch: FetchBatch = { candidates: [], baselined: 0, stale: 0, prefiltered: 0 };
       try {
-        posts = await fetchUnseenPosts(source);
+        batch = await fetchUnseenPosts(source);
       } catch (err) {
         console.error(`[poll] ${source.id}: fetching posts failed`, err);
         summary.fetch_failed = (summary.fetch_failed ?? 0) + 1;
       }
-      for (const post of posts) {
+      if (batch.baselined) summary.baselined = (summary.baselined ?? 0) + batch.baselined;
+      if (batch.stale) summary.stale = (summary.stale ?? 0) + batch.stale;
+      if (batch.prefiltered) summary.prefiltered = (summary.prefiltered ?? 0) + batch.prefiltered;
+
+      for (const post of batch.candidates) {
         try {
-          const outcome = await processPost(source.id, post);
+          const outcome = await processPost(source, post);
           summary[outcome] = (summary[outcome] ?? 0) + 1;
         } catch (err) {
           console.error(`[poll] ${source.id}: post ${post.id} failed`, err);
@@ -40,17 +45,29 @@ export async function pollSourcesForADay(polls = 24) {
   return summary;
 }
 
-async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
+type FetchBatch = {
+  candidates: SocialPost[];
+  baselined: number;
+  stale: number;
+  prefiltered: number;
+};
+
+async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
   "use step";
-  const { fetchGroupPosts } = await import("@/lib/ingest/scrapecreators");
+  const { fetchSourcePosts, safePostUrl } = await import("@/lib/ingest/scrapecreators");
+  const { shouldParsePost } = await import("@/lib/ingest/prefilter");
+  const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { sql } = await import("@/lib/db");
   const db = sql();
 
-  const posts = await fetchGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
+  const posts = await fetchSourcePosts(source);
   if (posts.length === 0) {
     console.warn(`[poll] ${source.id}: ScrapeCreators returned no posts`);
-    return [];
+    return { candidates: [], baselined: 0, stale: 0, prefiltered: 0 };
   }
+
+  let baselined = 0;
+  let unseen: SocialPost[];
 
   // First run for a source: posts with a readable time are processed (the
   // 12-hour check drops old ones); posts without one could be old, so they
@@ -60,41 +77,80 @@ async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
   `) as { n: number }[];
   if (n === 0) {
     for (const p of posts.filter((p) => !p.postedAt)) {
+      const postUrl = safePostUrl(p.permalink, source.platform);
       await db`
-        insert into ingested_posts (source_id, post_id, outcome)
-        values (${source.id}, ${p.id}, 'baseline')
+        insert into ingested_posts (source_id, post_id, outcome, post_url)
+        values (${source.id}, ${p.id}, 'baseline', ${postUrl})
         on conflict do nothing
       `;
+      baselined++;
     }
-    return posts.filter((p) => p.postedAt);
+    unseen = posts.filter((p) => p.postedAt);
+  } else {
+    // A post skipped as stale while still under 12 hours old (by the earlier
+    // 4-hour cutoff) is read again, so it can still reach the map.
+    const ids = posts.map((p) => p.id);
+    const seen = (await db`
+      select post_id from ingested_posts
+      where source_id = ${source.id} and post_id = any(${ids})
+        and not (outcome = 'stale' and posted_at > now() - interval '12 hours')
+    `) as { post_id: string }[];
+    const seenIds = new Set(seen.map((r) => r.post_id));
+    unseen = posts.filter((p) => !seenIds.has(p.id));
   }
 
-  // A post skipped as stale while still under 12 hours old (by the earlier
-  // 4-hour cutoff) is read again, so it can still reach the map.
-  const ids = posts.map((p) => p.id);
-  const seen = (await db`
-    select post_id from ingested_posts
-    where source_id = ${source.id} and post_id = any(${ids})
-      and not (outcome = 'stale' and posted_at > now() - interval '12 hours')
-  `) as { post_id: string }[];
-  const seenIds = new Set(seen.map((r) => r.post_id));
-  return posts.filter((p) => !seenIds.has(p.id));
+  // Record stale and prefiltered posts inside this fetch step so noisy feeds
+  // don't spawn unnecessary per-post workflow steps or bloat the event log.
+  const candidates: SocialPost[] = [];
+  let stale = 0;
+  let prefiltered = 0;
+  const now = Date.now();
+
+  for (const post of unseen) {
+    const postedAt = post.postedAt ? new Date(post.postedAt) : new Date(now);
+    const postUrl = safePostUrl(post.permalink, source.platform);
+    let skipOutcome: "stale" | "prefiltered" | null = null;
+    if (now - postedAt.getTime() > VISIBLE_FOR_MS) {
+      skipOutcome = "stale";
+      stale++;
+    } else if (!shouldParsePost(post.text, source)) {
+      skipOutcome = "prefiltered";
+      prefiltered++;
+    }
+
+    if (skipOutcome) {
+      await db`
+        insert into ingested_posts (source_id, post_id, posted_at, outcome, post_url)
+        values (${source.id}, ${post.id}, ${postedAt.toISOString()}, ${skipOutcome}, ${postUrl})
+        on conflict (source_id, post_id) do update set
+          posted_at = excluded.posted_at, outcome = excluded.outcome, post_url = excluded.post_url
+        where ingested_posts.outcome = 'stale'
+          and ingested_posts.posted_at > now() - interval '12 hours'
+      `;
+    } else {
+      candidates.push(post);
+    }
+  }
+
+  return { candidates, baselined, stale, prefiltered };
 }
 
 type Outcome = "duplicate" | "stale" | "prefiltered" | "not_sighting" | "no_location" | "pinned";
 
-async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> {
+async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   "use step";
   const { sql } = await import("@/lib/db");
-  const { mentionsAlbertaRoad } = await import("@/lib/ingest/prefilter");
+  const { shouldParsePost } = await import("@/lib/ingest/prefilter");
   const { parsePost } = await import("@/lib/ingest/parse-post");
   const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
   const { locatePost } = await import("@/lib/ingest/locate-post");
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
-  const { safeFacebookUrl } = await import("@/lib/ingest/scrapecreators");
+  const { safePostUrl } = await import("@/lib/ingest/scrapecreators");
   const db = sql();
-  const postUrl = safeFacebookUrl(post.permalink);
+  const sourceId = source.id;
+  const postUrl = safePostUrl(post.permalink, source.platform);
+  const sourceContext = `${source.name} (${PLATFORM_LABELS[source.platform]})`;
 
   // Another run may have handled it already.
   const already = (await db`
@@ -105,7 +161,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   if (already.length) return "duplicate";
 
   // A post we haven't seen before with no readable time appeared since the
-  // last hourly poll, so "now" is a close enough estimate.
+  // last poll, so "now" is a close enough estimate.
   const postedAt = post.postedAt ? new Date(post.postedAt) : new Date();
   const save = async (outcome: Outcome, parsed: unknown = null, sightingId: string | null = null) => {
     await db`
@@ -128,9 +184,9 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   // Posts from the last 12 hours load onto the map: red if under 4 hours old,
   // grey (unconfirmed) after that. Older ones would already be gone, so skip them.
   if (Date.now() - postedAt.getTime() > VISIBLE_FOR_MS) return save("stale");
-  if (!mentionsAlbertaRoad(post.text)) return save("prefiltered");
+  if (!shouldParsePost(post.text, source)) return save("prefiltered");
 
-  const parsed = await parsePost(post.text ?? "");
+  const parsed = await parsePost(post.text ?? "", sourceContext);
   if (!parsed.is_dot_sighting || parsed.confidence < 0.4) return save("not_sighting", parsed);
 
   const query =
@@ -138,7 +194,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
   // Opus reads direction and "just before" the way a person would; the
   // geocoder is the fallback when it can't place the post or errors.
-  let place: Place | null = await locatePost(post.text ?? "", parsed).catch((err) => {
+  let place: Place | null = await locatePost(post.text ?? "", parsed, sourceContext).catch((err) => {
     console.warn(`[poll] ${sourceId}: locating post ${post.id} with Claude failed`, err);
     return null;
   });
@@ -155,7 +211,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     road: parsed.road,
     direction: parsed.direction,
     lowConfidence: parsed.confidence < 0.7 || !place.precise,
-    source: "facebook",
+    source: source.platform,
     confirmedAt: postedAt,
   });
   return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);

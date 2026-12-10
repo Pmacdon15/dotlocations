@@ -426,14 +426,18 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     {s.lowConfidence ? " · location approximate" : ""}
                     {s.notThereVotes ? ` · ${notThereText(s.notThereVotes)}` : ""}
                   </p>
-                  {s.facebook ? (
+                  {s.sourceLink ? (
                     <a
-                      href={s.facebook.href}
+                      href={s.sourceLink.href}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
                     >
-                      {s.facebook.kind === "post" ? "View original Facebook post" : "From the Facebook group"}
+                      {s.sourceLink.kind === "post"
+                        ? `View original ${s.sourceLink.platformLabel} post`
+                        : s.sourceLink.platform === "reddit"
+                          ? "From Reddit"
+                          : `From the ${s.sourceLink.platformLabel} group`}
                     </a>
                   ) : null}
                 </div>
