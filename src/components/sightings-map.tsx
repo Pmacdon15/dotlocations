@@ -12,7 +12,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
 import { timeAgo, type SightingState } from "@/lib/lifecycle";
-import type { Draft } from "./sightings-explorer";
+import type { Draft, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 /** Advanced markers need a Map ID. DEMO_MAP_ID works for development. */
@@ -24,6 +24,8 @@ type Props = {
   draft: Draft | null;
   /** Bumped whenever the map should fly to the draft (e.g. after locating the user). */
   focusKey: number;
+  /** A sighting picked from the list: the map flies to it and opens its popup. */
+  selected: Selection | null;
   onPick: (spot: Draft) => void;
   onConfirm: (id: string) => void;
   pending: boolean;
@@ -58,9 +60,30 @@ function FlyToDraft({ draft, focusKey }: { draft: Draft | null; focusKey: number
   return null;
 }
 
-export default function SightingsMap({ sightings, now, draft, focusKey, onPick, onConfirm, pending }: Props) {
+/** Pans and zooms to a sighting whenever one is picked from the list. */
+function FlyToSelected({ target }: { target: { lat: number; lng: number; key: number } | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !target) return;
+    map.panTo(target);
+    if ((map.getZoom() ?? 0) < 13) map.setZoom(13);
+    // Only fly on a new pick, not when the sightings list refreshes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, target?.key]);
+  return null;
+}
+
+export default function SightingsMap({ sightings, now, draft, focusKey, selected, onPick, onConfirm, pending }: Props) {
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
+  // Open the picked sighting's popup (adjusting state during render, not in an effect).
+  const [seenKey, setSeenKey] = useState<number | null>(null);
+  if (selected && selected.key !== seenKey) {
+    setSeenKey(selected.key);
+    setOpenId(selected.id);
+  }
+  const picked = selected ? sightings.find((s) => s.id === selected.id) : undefined;
+  const flyTarget = picked && selected ? { lat: picked.lat, lng: picked.lng, key: selected.key } : null;
   const open = sightings.find((s) => s.id === openId) ?? null;
 
   if (!API_KEY) {
@@ -100,6 +123,7 @@ export default function SightingsMap({ sightings, now, draft, focusKey, onPick, 
         }}
       >
         <FlyToDraft draft={draft} focusKey={focusKey} />
+        <FlyToSelected target={flyTarget} />
 
         {sightings.map((s) => {
           const active = s.state === "active";

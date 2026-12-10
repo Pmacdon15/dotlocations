@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { use, useState, useTransition } from "react";
+import { use, useRef, useState, useTransition } from "react";
 import { confirmStillThere, reportSighting, type ActionResult } from "@/app/actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
@@ -16,6 +16,8 @@ const SightingsMap = dynamic(() => import("./sightings-map"), {
 });
 
 export type Draft = { lat: number; lng: number };
+/** A sighting picked from the list; `key` changes on every pick so re-picking the same one still flies to it. */
+export type Selection = { id: string; key: number };
 
 export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: Promise<Fallible<Sighting[]>> }) {
   const { data: all, failed: loadFailed } = use(sightingsPromise);
@@ -23,6 +25,8 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [focusKey, setFocusKey] = useState(0);
+  const [selected, setSelected] = useState<Selection | null>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
   const [locating, setLocating] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -42,6 +46,13 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         router.refresh();
       }
     });
+  }
+
+  /** Focuses the map on a sighting from the list and opens its popup. */
+  function showOnMap(id: string) {
+    setSelected((prev) => ({ id, key: (prev?.key ?? 0) + 1 }));
+    const el = mapRef.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   /**
@@ -78,21 +89,24 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           again once the problem is fixed.
         </p>
       ) : null}
-      <SightingsMap
-        sightings={visible}
-        now={now}
-        draft={draft}
-        focusKey={focusKey}
-        onPick={(spot) => {
-          setResult(null);
-          if (isInAlberta(spot.lat, spot.lng)) {
-            setDraft(spot);
-            setHint("Drag the blue pin to fine-tune the spot, then send your report below.");
-          } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
-        }}
-        onConfirm={(id) => run(() => confirmStillThere(id))}
-        pending={pending}
-      />
+      <div ref={mapRef} className="scroll-mt-4">
+        <SightingsMap
+          sightings={visible}
+          now={now}
+          draft={draft}
+          focusKey={focusKey}
+          selected={selected}
+          onPick={(spot) => {
+            setResult(null);
+            if (isInAlberta(spot.lat, spot.lng)) {
+              setDraft(spot);
+              setHint("Drag the blue pin to fine-tune the spot, then send your report below.");
+            } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
+          }}
+          onConfirm={(id) => run(() => confirmStillThere(id))}
+          pending={pending}
+        />
+      </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
@@ -156,10 +170,15 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                   aria-hidden
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">
+                  <button
+                    type="button"
+                    onClick={() => showOnMap(s.id)}
+                    title="Show on the map"
+                    className="text-left font-medium hover:underline focus-visible:underline"
+                  >
                     {s.label || s.road || "Reported location"}
                     {s.direction ? ` · ${s.direction}` : ""}
-                  </p>
+                  </button>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
                     {timeAgo(s.lastConfirmedAt, now)} · {s.confirmationCount} report
