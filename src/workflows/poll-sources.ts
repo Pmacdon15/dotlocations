@@ -1,5 +1,5 @@
 import { sleep } from "workflow";
-import { SOURCES, type Source } from "@/lib/ingest/sources";
+import { enabledSources, type Source } from "@/lib/ingest/sources";
 import type { GroupPost } from "@/lib/ingest/scrapecreators";
 import type { Place } from "@/lib/ingest/geocode";
 
@@ -14,7 +14,7 @@ export async function pollSourcesForADay(polls = 24) {
 
   const summary: Record<string, number> = {};
   for (let i = 0; i < polls; i++) {
-    for (const source of SOURCES.filter((s) => s.enabled)) {
+    for (const source of enabledSources()) {
       // A failing source or post (after its step retries) is logged and
       // skipped, so it can't end the run. Unrecorded posts are tried again
       // on the next poll.
@@ -93,6 +93,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { safeFacebookUrl } = await import("@/lib/ingest/scrapecreators");
+  const { isAcceptedSighting, sourceById } = await import("@/lib/ingest/sources");
   const db = sql();
   const postUrl = safeFacebookUrl(post.permalink);
 
@@ -131,7 +132,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   if (!mentionsAlbertaRoad(post.text)) return save("prefiltered");
 
   const parsed = await parsePost(post.text ?? "");
-  if (!parsed.is_dot_sighting || parsed.confidence < 0.4) return save("not_sighting", parsed);
+  if (!isAcceptedSighting(parsed, sourceById(sourceId))) return save("not_sighting", parsed);
 
   const query =
     parsed.geocode_query ??
