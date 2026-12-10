@@ -177,7 +177,8 @@ so nothing is parsed twice.
 bun dev           # local dev
 bun run test             # unit + integration tests
 bun run test:unit        # tests/unit only
-bun run test:integration # tests/integration only (route handlers, external calls mocked)
+bun run test:integration # tests/integration only (route handlers, static shells)
+bun run test:build       # next build, then check no page is ƒ (fully dynamic)
 bun run test:coverage    # all tests with a coverage report in coverage/
 bun run typecheck        # next typegen + TypeScript check
 bun run lint             # ESLint
@@ -188,7 +189,8 @@ bun run build            # production build
 ```
 
 CI (`.github/workflows/ci.yml`) runs Biome, ESLint, a dependency audit, the type
-check, unit and integration tests and a merged coverage report as parallel jobs on
+check, a static-shell check (`next build`, no page fully dynamic, pages and layouts
+never `async` or awaiting at the top), unit and integration tests and a merged coverage report as parallel jobs on
 every PR. Biome's safe fixes are committed back to the PR branch automatically; set
 an `AUTOFIX_TOKEN` secret (fine-grained PAT, contents read/write) so the checks
 re-run on that fix commit.

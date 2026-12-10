@@ -9,10 +9,12 @@ const alias = {
 export default defineConfig({
   resolve: { alias },
   test: {
-    // CI runs each project as its own job (`--project unit` / `--project integration`).
+    // CI runs each project as its own job (`--project unit` / `--project integration` / `--project build`).
     projects: [
       { resolve: { alias }, test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
-      { resolve: { alias }, test: { name: "integration", include: ["tests/integration/**/*.test.ts"] } },
+      { resolve: { alias }, test: { name: "integration", include: ["tests/integration/**/*.test.{ts,tsx}"] } },
+      // Checks `next build` output; run with `bun run test:build`.
+      { resolve: { alias }, test: { name: "build", include: ["tests/build/**/*.test.ts"] } },
     ],
     coverage: {
       provider: "v8",

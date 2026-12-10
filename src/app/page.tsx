@@ -8,6 +8,13 @@ import { withFallback } from "@/lib/fallback";
 import { buildHomeJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { HOME_FAQS, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site";
 
+/**
+ * The page frame (heading, intro, skeletons) must prerender into the static
+ * shell; only the Suspense holes below wait for the request. The build fails
+ * if the page or the root layout starts reading request data above a hole.
+ */
+export const ensureStatic = "shell";
+
 export const metadata: Metadata = {
   title: { absolute: SITE_TITLE },
   description: SITE_DESCRIPTION,

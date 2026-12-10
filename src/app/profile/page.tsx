@@ -8,6 +8,13 @@ import { timeAgo } from "@/lib/lifecycle";
 import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { buildPageMetadata } from "@/lib/site";
 
+/**
+ * The page frame (heading, intro, skeletons) must prerender into the static
+ * shell; only the Suspense holes below wait for the request. The build fails
+ * if the page or the root layout starts reading request data above a hole.
+ */
+export const ensureStatic = "shell";
+
 export const metadata = buildPageMetadata({
   title: "Profile",
   description:

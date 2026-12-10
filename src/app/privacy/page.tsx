@@ -1,6 +1,14 @@
 import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { buildPageMetadata } from "@/lib/site";
 
+/**
+ * Reads nothing from the request, so the whole page is prerendered (○ Static).
+ * The build fails if anything above it (the root layout: Clerk provider,
+ * header, banners) starts reading request data, which would cost every page
+ * its static shell. Fix the layout, not this line.
+ */
+export const ensureStatic = "navigation";
+
 export const metadata = buildPageMetadata({
   title: "Privacy Policy",
   description:
