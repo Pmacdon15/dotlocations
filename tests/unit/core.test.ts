@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
+import {
+  distanceMeters,
+  googleMapsUrl,
+  isInAlberta,
+  isNorthUp,
+  normalizeHeading,
+  northArrowLabel,
+  northArrowRotation,
+} from "@/lib/geo";
 import { mentionsAlbertaRoad, shouldParsePost } from "@/lib/ingest/prefilter";
 import { buildKml } from "@/lib/kml";
 import { ACTIVE_FOR_MS, VISIBLE_FOR_MS, sightingState, timeAgo } from "@/lib/lifecycle";
@@ -49,6 +57,30 @@ describe("geo", () => {
     expect(googleMapsUrl(51.0447, -114.0719)).toBe(
       "https://www.google.com/maps/search/?api=1&query=51.044700,-114.071900",
     );
+  });
+  it("normalizes map heading and computes north-arrow orientation", () => {
+    expect(normalizeHeading(0)).toBe(0);
+    expect(normalizeHeading(-0)).toBe(0);
+    expect(normalizeHeading(360)).toBe(0);
+    expect(normalizeHeading(-90)).toBe(270);
+    expect(normalizeHeading(450)).toBe(90);
+    expect(normalizeHeading(undefined)).toBe(0);
+    expect(normalizeHeading(Number.NaN)).toBe(0);
+
+    expect(isNorthUp(0, 0)).toBe(true);
+    expect(isNorthUp(0.4, 0)).toBe(true);
+    expect(isNorthUp(359.6, 0)).toBe(true);
+    expect(isNorthUp(15, 0)).toBe(false);
+    expect(isNorthUp(0, 45)).toBe(false);
+
+    expect(northArrowRotation(0)).toBe(0);
+    expect(northArrowRotation(90)).toBe(-90);
+    expect(northArrowRotation(-45)).toBe(-315);
+
+    expect(northArrowLabel(0, 0)).toBe("North is up — click to reset map orientation");
+    expect(northArrowLabel(90, 0)).toBe("Map rotated 90° — click to reset north");
+    expect(northArrowLabel(359.4, 0)).toBe("Map rotated 359° — click to reset north");
+    expect(northArrowLabel(0, 30)).toBe("Map is tilted — click to reset to top-down north");
   });
 });
 

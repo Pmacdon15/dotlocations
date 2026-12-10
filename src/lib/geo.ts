@@ -40,3 +40,41 @@ export function googleMapsUrl(lat: number, lng: number): string {
 
 export const DIRECTIONS = ["NB", "SB", "EB", "WB", "Both"] as const;
 export type Direction = (typeof DIRECTIONS)[number];
+
+/** Wraps a map heading (clockwise degrees from north) into `[0, 360)`. */
+export function normalizeHeading(heading: number | null | undefined): number {
+  if (typeof heading !== "number" || !Number.isFinite(heading)) return 0;
+  return ((heading % 360) + 360) % 360 || 0;
+}
+
+/** True when the map is effectively facing north (within 0.5°) and flat (un-tilted). */
+export function isNorthUp(heading: number | null | undefined, tilt: number | null | undefined = 0): boolean {
+  const h = normalizeHeading(heading);
+  const fromNorth = Math.min(h, 360 - h);
+  const safeTilt = typeof tilt === "number" && Number.isFinite(tilt) ? Math.abs(tilt) : 0;
+  return fromNorth < 0.5 && safeTilt < 0.5;
+}
+
+/** CSS rotation (degrees) that keeps the north arrow pointing toward true north. */
+export function northArrowRotation(heading: number | null | undefined): number {
+  const h = normalizeHeading(heading);
+  return h === 0 ? 0 : -h;
+}
+
+/** Accessible label / tooltip describing the map's current orientation and reset action. */
+export function northArrowLabel(
+  heading: number | null | undefined,
+  tilt: number | null | undefined = 0,
+): string {
+  const h = normalizeHeading(heading);
+  const fromNorth = Math.min(h, 360 - h);
+  if (fromNorth >= 0.5) {
+    const degrees = Math.round(h) % 360;
+    return `Map rotated ${degrees}° — click to reset north`;
+  }
+  const safeTilt = typeof tilt === "number" && Number.isFinite(tilt) ? Math.abs(tilt) : 0;
+  if (safeTilt >= 0.5) {
+    return "Map is tilted — click to reset to top-down north";
+  }
+  return "North is up — click to reset map orientation";
+}
