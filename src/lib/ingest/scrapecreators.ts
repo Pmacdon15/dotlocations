@@ -1,6 +1,16 @@
 import "server-only";
+import type {
+  BlueskySearchSource,
+  InstagramHashtagSource,
+  RedditSubredditSearchSource,
+  Source,
+  SourcePlatform,
+  ThreadsSearchSource,
+  TikTokSearchSource,
+  XSearchSource,
+} from "@/lib/ingest/sources";
 
-export type GroupPost = {
+export type SocialPost = {
   id: string;
   text: string | null;
   /** When it was posted, as an ISO string; null when the API didn't say. */
@@ -8,7 +18,10 @@ export type GroupPost = {
   permalink: string | null;
 };
 
-type ApiPost = {
+/** Backwards-compatible alias for Facebook group posts. */
+export type GroupPost = SocialPost;
+
+type FacebookApiPost = {
   id?: string | number | null;
   text?: string | null;
   publishTime?: number | null;
@@ -16,12 +29,185 @@ type ApiPost = {
   url?: string | null;
 };
 
-type ApiResponse = { success?: boolean; posts?: ApiPost[] | null; cursor?: string | null };
+type FacebookApiResponse = { success?: boolean; posts?: FacebookApiPost[] | null; cursor?: string | null };
 
-const ENDPOINT = "https://api.scrapecreators.com/v1/facebook/group/posts";
+type RedditApiPost = {
+  id?: string | null;
+  post_id?: string | null;
+  title?: string | null;
+  selftext?: string | null;
+  body?: string | null;
+  url?: string | null;
+  permalink?: string | null;
+  created_at_iso?: string | null;
+  created_at?: string | number | null;
+  created_utc?: number | null;
+};
+
+type RedditApiComment = {
+  id?: string | null;
+  body?: string | null;
+  url?: string | null;
+  permalink?: string | null;
+  created_at_iso?: string | null;
+  created_at?: string | number | null;
+  created_utc?: number | null;
+  post?: { title?: string | null } | null;
+};
+
+type RedditSearchResponse = {
+  success?: boolean;
+  posts?: RedditApiPost[] | null;
+  comments?: RedditApiComment[] | null;
+  cursor?: string | null;
+};
+
+type TwitterApiPost = {
+  rest_id?: string | null;
+  id?: string | number | null;
+  url?: string | null;
+  full_text?: string | null;
+  text?: string | null;
+  created_at?: string | number | null;
+  legacy?: {
+    id_str?: string | null;
+    full_text?: string | null;
+    created_at?: string | null;
+  } | null;
+  core?: {
+    user_results?: {
+      result?: {
+        legacy?: { screen_name?: string | null } | null;
+      } | null;
+    } | null;
+  } | null;
+};
+
+type TwitterSearchResponse = {
+  success?: boolean;
+  posts?: TwitterApiPost[] | null;
+  tweets?: TwitterApiPost[] | null;
+  cursor?: string | null;
+};
+
+type InstagramApiPost = {
+  id?: string | number | null;
+  pk?: string | number | null;
+  shortcode?: string | null;
+  code?: string | null;
+  url?: string | null;
+  caption?: string | { text?: string | null } | null;
+  taken_at?: number | string | null;
+  taken_at_timestamp?: number | string | null;
+  timestamp?: number | string | null;
+  created_at?: number | string | null;
+};
+
+type InstagramHashtagResponse = {
+  success?: boolean;
+  posts?: InstagramApiPost[] | null;
+  cursor?: string | null;
+};
+
+type ThreadsApiPost = {
+  id?: string | number | null;
+  pk?: string | number | null;
+  code?: string | null;
+  url?: string | null;
+  taken_at?: number | string | null;
+  created_at?: number | string | null;
+  user?: { username?: string | null } | null;
+  caption?: string | { text?: string | null } | null;
+  text_post_app_info?: {
+    text_fragments?: {
+      fragments?: Array<{ plaintext?: string | null }> | null;
+    } | null;
+  } | null;
+};
+
+type ThreadsSearchResponse = {
+  success?: boolean;
+  posts?: ThreadsApiPost[] | null;
+};
+
+type GoogleSearchResult = {
+  url?: string | null;
+  title?: string | null;
+  description?: string | null;
+};
+
+type GoogleSearchResponse = {
+  success?: boolean;
+  results?: GoogleSearchResult[] | null;
+};
+
+type TikTokAweme = {
+  aweme_id?: string | number | null;
+  id?: string | number | null;
+  desc?: string | null;
+  create_time?: number | string | null;
+  share_url?: string | null;
+  url?: string | null;
+  author?: { unique_id?: string | null } | null;
+};
+
+type TikTokSearchResponse = {
+  success?: boolean;
+  search_item_list?: Array<{ aweme_info?: TikTokAweme | null } & TikTokAweme> | null;
+  aweme_list?: TikTokAweme[] | null;
+  cursor?: string | number | null;
+};
+
+const API_BASE = "https://api.scrapecreators.com";
+const ENDPOINTS = {
+  facebookGroupPosts: `${API_BASE}/v1/facebook/group/posts`,
+  redditSubredditSearch: `${API_BASE}/v1/reddit/subreddit/search`,
+  twitterSearchPosts: `${API_BASE}/v1/twitter/search/posts`,
+  instagramHashtag: `${API_BASE}/v1/instagram/search/hashtag`,
+  threadsSearch: `${API_BASE}/v1/threads/search`,
+  googleSearch: `${API_BASE}/v1/google/search`,
+  tiktokSearchKeyword: `${API_BASE}/v1/tiktok/search/keyword`,
+} as const;
 
 /** Stops a bad cursor from paging forever; each page costs a credit. */
-const MAX_PAGES = 10;
+const MAX_GROUP_PAGES = 10;
+/** Search endpoints return ~10-25 results per page; cap paging to control credits. */
+const MAX_SEARCH_PAGES = 2;
+
+function requireApiKey(): string {
+  const apiKey = process.env.SCRAPECREATORS_API_KEY;
+  if (!apiKey) throw new Error("SCRAPECREATORS_API_KEY is not set");
+  return apiKey;
+}
+
+async function requestJson<T>(endpoint: string, params: URLSearchParams, apiKey: string): Promise<T> {
+  const res = await fetch(`${endpoint}?${params}`, { headers: { "x-api-key": apiKey } });
+  if (!res.ok) throw new Error(`ScrapeCreators ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  return (await res.json()) as T;
+}
+
+/**
+ * Fetches recent candidate posts for any configured ingestion source through
+ * ScrapeCreators.
+ */
+export async function fetchSourcePosts(source: Source): Promise<SocialPost[]> {
+  switch (source.kind) {
+    case "facebook-group":
+      return fetchGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
+    case "reddit-subreddit-search":
+      return fetchRedditSubredditSearch(source);
+    case "x-search":
+      return fetchXSearchPosts(source);
+    case "instagram-hashtag":
+      return fetchInstagramHashtagPosts(source);
+    case "threads-search":
+      return fetchThreadsSearchPosts(source);
+    case "bluesky-search":
+      return fetchBlueskySearchPosts(source);
+    case "tiktok-search":
+      return fetchTikTokSearchPosts(source);
+  }
+}
 
 /**
  * Reads a public Facebook group's newest posts through ScrapeCreators. Each
@@ -32,20 +218,15 @@ export async function fetchGroupPosts(
   groupUrl: string,
   { maxPosts = 10 }: { maxPosts?: number } = {},
 ): Promise<GroupPost[]> {
-  const apiKey = process.env.SCRAPECREATORS_API_KEY;
-  if (!apiKey) throw new Error("SCRAPECREATORS_API_KEY is not set");
-
+  const apiKey = requireApiKey();
   const posts: GroupPost[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
-  for (let page = 0; page < MAX_PAGES && posts.length < maxPosts; page++) {
+  for (let page = 0; page < MAX_GROUP_PAGES && posts.length < maxPosts; page++) {
     const params = new URLSearchParams({ url: groupUrl, sort_by: "CHRONOLOGICAL" });
     if (cursor) params.set("cursor", cursor);
 
-    const res = await fetch(`${ENDPOINT}?${params}`, { headers: { "x-api-key": apiKey } });
-    if (!res.ok) throw new Error(`ScrapeCreators ${res.status}: ${(await res.text()).slice(0, 500)}`);
-    const body = (await res.json()) as ApiResponse;
-
+    const body = await requestJson<FacebookApiResponse>(ENDPOINTS.facebookGroupPosts, params, apiKey);
     for (const post of (body.posts ?? []).map(toGroupPost)) {
       if (post && !seen.has(post.id)) {
         seen.add(post.id);
@@ -58,34 +239,383 @@ export async function fetchGroupPosts(
   return posts.slice(0, maxPosts);
 }
 
-export function toGroupPost(p: ApiPost): GroupPost | null {
+export async function fetchRedditSubredditSearch(
+  source: Pick<RedditSubredditSearchSource, "subreddit" | "query" | "timeframe" | "postsPerPoll">,
+): Promise<SocialPost[]> {
+  const apiKey = requireApiKey();
+  const maxPosts = source.postsPerPoll;
+  const posts: SocialPost[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+
+  for (let page = 0; page < MAX_SEARCH_PAGES && posts.length < maxPosts; page++) {
+    const params = new URLSearchParams({
+      subreddit: source.subreddit,
+      query: source.query,
+      sort: "new",
+      timeframe: source.timeframe ?? "day",
+    });
+    if (cursor) params.set("cursor", cursor);
+
+    const body = await requestJson<RedditSearchResponse>(ENDPOINTS.redditSubredditSearch, params, apiKey);
+    const items = [
+      ...(body.posts ?? []).map(toRedditPost),
+      ...(body.comments ?? []).map(toRedditComment),
+    ];
+    for (const item of items) {
+      if (item && !seen.has(item.id)) {
+        seen.add(item.id);
+        posts.push(item);
+      }
+    }
+    if (!body.cursor || body.cursor === cursor) break;
+    cursor = body.cursor;
+  }
+  return posts.slice(0, maxPosts);
+}
+
+export async function fetchXSearchPosts(
+  source: Pick<XSearchSource, "query" | "postsPerPoll">,
+): Promise<SocialPost[]> {
+  const apiKey = requireApiKey();
+  const maxPosts = source.postsPerPoll;
+  const posts: SocialPost[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+
+  for (let page = 0; page < MAX_SEARCH_PAGES && posts.length < maxPosts; page++) {
+    const params = new URLSearchParams({ query: source.query });
+    if (cursor) params.set("cursor", cursor);
+
+    const body = await requestJson<TwitterSearchResponse>(ENDPOINTS.twitterSearchPosts, params, apiKey);
+    for (const post of (body.posts ?? body.tweets ?? []).map(toTwitterPost)) {
+      if (post && !seen.has(post.id)) {
+        seen.add(post.id);
+        posts.push(post);
+      }
+    }
+    if (!body.cursor || body.cursor === cursor) break;
+    cursor = body.cursor;
+  }
+  return posts.slice(0, maxPosts);
+}
+
+export async function fetchInstagramHashtagPosts(
+  source: Pick<InstagramHashtagSource, "hashtag" | "datePosted" | "postsPerPoll">,
+): Promise<SocialPost[]> {
+  const apiKey = requireApiKey();
+  const maxPosts = source.postsPerPoll;
+  const hashtag = source.hashtag.replace(/^#+/, "");
+  const posts: SocialPost[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+
+  for (let page = 0; page < MAX_SEARCH_PAGES && posts.length < maxPosts; page++) {
+    const params = new URLSearchParams({
+      hashtag,
+      date_posted: source.datePosted ?? "last-day",
+      media_type: "all",
+    });
+    if (cursor) params.set("cursor", cursor);
+
+    const body = await requestJson<InstagramHashtagResponse>(ENDPOINTS.instagramHashtag, params, apiKey);
+    for (const post of (body.posts ?? []).map(toInstagramPost)) {
+      if (post && !seen.has(post.id)) {
+        seen.add(post.id);
+        posts.push(post);
+      }
+    }
+    if (!body.cursor || body.cursor === cursor) break;
+    cursor = body.cursor;
+  }
+  return posts.slice(0, maxPosts);
+}
+
+export async function fetchThreadsSearchPosts(
+  source: Pick<ThreadsSearchSource, "query" | "postsPerPoll">,
+): Promise<SocialPost[]> {
+  const apiKey = requireApiKey();
+  const params = new URLSearchParams({ query: source.query, trim: "true" });
+  const body = await requestJson<ThreadsSearchResponse>(ENDPOINTS.threadsSearch, params, apiKey);
+  const posts: SocialPost[] = [];
+  const seen = new Set<string>();
+  for (const post of (body.posts ?? []).map(toThreadsPost)) {
+    if (post && !seen.has(post.id)) {
+      seen.add(post.id);
+      posts.push(post);
+    }
+  }
+  return posts.slice(0, source.postsPerPoll);
+}
+
+export async function fetchBlueskySearchPosts(
+  source: Pick<BlueskySearchSource, "query" | "datePosted" | "postsPerPoll">,
+  now: number = Date.now(),
+): Promise<SocialPost[]> {
+  const apiKey = requireApiKey();
+  const maxPosts = source.postsPerPoll;
+  const posts: SocialPost[] = [];
+  const seen = new Set<string>();
+
+  for (let page = 1; page <= MAX_SEARCH_PAGES && posts.length < maxPosts; page++) {
+    const params = new URLSearchParams({
+      query: source.query,
+      region: "CA",
+      date_posted: source.datePosted ?? "last-day",
+      page: String(page),
+    });
+    const body = await requestJson<GoogleSearchResponse>(ENDPOINTS.googleSearch, params, apiKey);
+    const results = body.results ?? [];
+    for (const post of results.map((r) => toBlueskyPost(r, now))) {
+      if (post && !seen.has(post.id)) {
+        seen.add(post.id);
+        posts.push(post);
+      }
+    }
+    if (results.length === 0) break;
+  }
+  return posts.slice(0, maxPosts);
+}
+
+export async function fetchTikTokSearchPosts(
+  source: Pick<TikTokSearchSource, "query" | "datePosted" | "postsPerPoll">,
+): Promise<SocialPost[]> {
+  const apiKey = requireApiKey();
+  const maxPosts = source.postsPerPoll;
+  const posts: SocialPost[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+
+  for (let page = 0; page < MAX_SEARCH_PAGES && posts.length < maxPosts; page++) {
+    const params = new URLSearchParams({
+      query: source.query,
+      date_posted: source.datePosted ?? "yesterday",
+      sort_by: "date-posted",
+      region: "CA",
+      trim: "true",
+    });
+    if (cursor) params.set("cursor", cursor);
+
+    const body = await requestJson<TikTokSearchResponse>(ENDPOINTS.tiktokSearchKeyword, params, apiKey);
+    const rawItems: TikTokAweme[] = [
+      ...(body.search_item_list ?? []).map((item) => item.aweme_info ?? item),
+      ...(body.aweme_list ?? []),
+    ];
+    for (const post of rawItems.map(toTikTokPost)) {
+      if (post && !seen.has(post.id)) {
+        seen.add(post.id);
+        posts.push(post);
+      }
+    }
+    const nextCursor = body.cursor != null && body.cursor !== "" ? String(body.cursor) : null;
+    if (!nextCursor || nextCursor === cursor) break;
+    cursor = nextCursor;
+  }
+  return posts.slice(0, maxPosts);
+}
+
+export function toGroupPost(p: FacebookApiPost): GroupPost | null {
   if (p.id == null || p.id === "") return null;
   return {
     id: String(p.id),
     text: p.text?.trim() || null,
-    postedAt: toIso(p.publishTime),
+    postedAt: parseTimestamp(p.publishTime),
     permalink: p.permalink ?? p.url ?? null,
   };
 }
 
+export function toRedditPost(p: RedditApiPost): SocialPost | null {
+  const id = p.id || p.post_id;
+  if (!id) return null;
+  const text = [p.title?.trim(), (p.selftext ?? p.body)?.trim()].filter(Boolean).join("\n\n") || null;
+  return {
+    id: String(id),
+    text,
+    postedAt: parseTimestamp(p.created_at_iso ?? p.created_at ?? p.created_utc),
+    permalink: normalizeRedditPermalink(p.permalink) ?? p.url ?? null,
+  };
+}
+
+export function toRedditComment(c: RedditApiComment): SocialPost | null {
+  if (!c.id) return null;
+  const text = [c.post?.title?.trim(), c.body?.trim()].filter(Boolean).join("\n\n") || null;
+  return {
+    id: String(c.id),
+    text,
+    postedAt: parseTimestamp(c.created_at_iso ?? c.created_at ?? c.created_utc),
+    permalink: normalizeRedditPermalink(c.permalink) ?? c.url ?? null,
+  };
+}
+
+export function toTwitterPost(p: TwitterApiPost): SocialPost | null {
+  const id = p.rest_id ?? p.legacy?.id_str ?? (p.id != null && p.id !== "" ? String(p.id) : null);
+  if (!id) return null;
+  const text = (p.legacy?.full_text ?? p.full_text ?? p.text)?.trim() || null;
+  const screenName = p.core?.user_results?.result?.legacy?.screen_name;
+  const permalink = p.url ?? (screenName ? `https://x.com/${screenName}/status/${id}` : null);
+  return {
+    id: String(id),
+    text,
+    postedAt: parseTimestamp(p.legacy?.created_at ?? p.created_at),
+    permalink,
+  };
+}
+
+export function toInstagramPost(p: InstagramApiPost): SocialPost | null {
+  const id = p.id ?? p.pk ?? p.shortcode ?? p.code;
+  if (id == null || id === "") return null;
+  const rawCaption = typeof p.caption === "string" ? p.caption : p.caption?.text;
+  const shortcode = p.shortcode ?? p.code;
+  return {
+    id: String(id),
+    text: rawCaption?.trim() || null,
+    postedAt: parseTimestamp(p.taken_at ?? p.taken_at_timestamp ?? p.timestamp ?? p.created_at),
+    permalink: p.url ?? (shortcode ? `https://www.instagram.com/p/${shortcode}/` : null),
+  };
+}
+
+export function toThreadsPost(p: ThreadsApiPost): SocialPost | null {
+  const id = p.id ?? p.pk ?? p.code;
+  if (id == null || id === "") return null;
+  const captionText = typeof p.caption === "string" ? p.caption : p.caption?.text;
+  const fragmentText = p.text_post_app_info?.text_fragments?.fragments
+    ?.map((f) => f.plaintext?.trim())
+    .filter(Boolean)
+    .join(" ");
+  const text = (captionText || fragmentText)?.trim() || null;
+  const username = p.user?.username?.replace(/^@/, "");
+  const permalink =
+    p.url ?? (username && p.code ? `https://www.threads.com/@${username}/post/${p.code}` : null);
+  return {
+    id: String(id),
+    text,
+    postedAt: parseTimestamp(p.taken_at ?? p.created_at),
+    permalink,
+  };
+}
+
+export function toBlueskyPost(result: GoogleSearchResult, now: number = Date.now()): SocialPost | null {
+  if (!result.url) return null;
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(result.url);
+  } catch {
+    return null;
+  }
+  const host = parsedUrl.hostname.toLowerCase();
+  if (parsedUrl.protocol !== "https:" || (host !== "bsky.app" && !host.endsWith(".bsky.app"))) return null;
+  const match = parsedUrl.pathname.match(/^\/profile\/([^/]+)\/post\/([^/]+)\/?$/i);
+  if (!match) return null;
+
+  const id = `${match[1]}/${match[2]}`;
+  const text = [result.title?.trim(), result.description?.trim()].filter(Boolean).join("\n") || null;
+  return {
+    id,
+    text,
+    postedAt: extractGoogleSnippetDate(result.description, now),
+    permalink: `${parsedUrl.origin}${parsedUrl.pathname}`,
+  };
+}
+
+export function toTikTokPost(info: TikTokAweme): SocialPost | null {
+  const id = info.aweme_id ?? info.id;
+  if (id == null || id === "") return null;
+  const handle = info.author?.unique_id?.replace(/^@/, "");
+  const permalink = handle
+    ? `https://www.tiktok.com/@${handle}/video/${id}`
+    : cleanUrlQuery(info.share_url ?? info.url);
+  return {
+    id: String(id),
+    text: info.desc?.trim() || null,
+    postedAt: parseTimestamp(info.create_time),
+    permalink,
+  };
+}
+
+const ALLOWED_HOSTS: Record<SourcePlatform, string[]> = {
+  facebook: ["facebook.com", "fb.com"],
+  reddit: ["reddit.com", "redd.it"],
+  x: ["x.com", "twitter.com"],
+  instagram: ["instagram.com"],
+  threads: ["threads.com", "threads.net"],
+  bluesky: ["bsky.app"],
+  tiktok: ["tiktok.com"],
+};
+
 /**
- * The post's link, only if it is an https link to Facebook: it comes from a
- * third-party API and ends up in an href on the page.
+ * Validates a post link returned by a third-party API before storing it or
+ * rendering it in an `<a href>`: requires https and a host matching the
+ * source's platform.
  */
-export function safeFacebookUrl(raw: string | null | undefined): string | null {
+export function safePostUrl(raw: string | null | undefined, platform: SourcePlatform): string | null {
   if (!raw) return null;
   try {
     const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
     const host = url.hostname.toLowerCase();
-    const isFacebook = host === "facebook.com" || host.endsWith(".facebook.com") || host === "fb.com";
-    return url.protocol === "https:" && isFacebook ? url.toString() : null;
+    const allowed = ALLOWED_HOSTS[platform];
+    const matches = allowed.some((domain) => host === domain || host.endsWith(`.${domain}`));
+    return matches ? url.toString() : null;
   } catch {
     return null;
   }
 }
 
-/** publishTime is Unix seconds; accept milliseconds too in case that changes. */
-function toIso(t: number | null | undefined): string | null {
-  if (typeof t !== "number" || !Number.isFinite(t) || t <= 0) return null;
-  return new Date(t < 1e12 ? t * 1000 : t).toISOString();
+/** Backwards-compatible Facebook-only URL validator. */
+export function safeFacebookUrl(raw: string | null | undefined): string | null {
+  return safePostUrl(raw, "facebook");
+}
+
+function normalizeRedditPermalink(permalink: string | null | undefined): string | null {
+  if (!permalink) return null;
+  if (permalink.startsWith("/")) return `https://www.reddit.com${permalink}`;
+  return permalink;
+}
+
+function cleanUrlQuery(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Accepts Unix seconds, Unix milliseconds, ISO strings, or RFC 2822 dates. */
+export function parseTimestamp(value: number | string | null | undefined): string | null {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return new Date(value < 1e12 ? value * 1000 : value).toISOString();
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (/^\d+(\.\d+)?$/.test(trimmed)) return parseTimestamp(Number(trimmed));
+    const ms = Date.parse(trimmed);
+    return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+  }
+  return null;
+}
+
+/**
+ * Extracts a best-effort timestamp from a Google Search snippet when it
+ * includes a relative age ("3 hours ago", "45 mins ago") or date prefix
+ * ("Dec 9, 2026"). Returns null if no recognizable date appears.
+ */
+export function extractGoogleSnippetDate(
+  snippet: string | null | undefined,
+  now: number = Date.now(),
+): string | null {
+  if (!snippet) return null;
+  const rel = snippet.match(/\b(\d+)\s+(minute|min|hour|hr|day)s?\s+ago\b/i);
+  if (rel) {
+    const amount = Number(rel[1]);
+    const unit = rel[2].toLowerCase();
+    const unitMs = unit.startsWith("min") ? 60_000 : unit.startsWith("h") ? 3_600_000 : 86_400_000;
+    return new Date(now - amount * unitMs).toISOString();
+  }
+  const abs = snippet.match(/^\s*([A-Z][a-z]{2,8}\s+\d{1,2},\s+\d{4})\b/);
+  if (abs) return parseTimestamp(abs[1]);
+  return null;
 }

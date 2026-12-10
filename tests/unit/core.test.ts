@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
-import { mentionsAlbertaRoad } from "@/lib/ingest/prefilter";
+import { mentionsAlbertaRoad, shouldParsePost } from "@/lib/ingest/prefilter";
 import { buildKml } from "@/lib/kml";
 import { ACTIVE_FOR_MS, VISIBLE_FOR_MS, sightingState, timeAgo } from "@/lib/lifecycle";
 
@@ -63,6 +63,21 @@ describe("prefilter", () => {
   it.each(["Anyone know a good mechanic?", "lol", "", null])("skips %s", (text) =>
     expect(mentionsAlbertaRoad(text)).toBe(false),
   );
+
+  it("applies stricter source-aware prefiltering for general and global feeds", () => {
+    // Dedicated Alberta DOT group: road alone is enough
+    expect(shouldParsePost("WB Glenmore just before Stoney", { dedicatedSightingsFeed: true })).toBe(true);
+
+    // Local general feed (e.g. r/Calgary, #YYCtraffic): needs both DOT enforcement and road/place
+    expect(shouldParsePost("Collision on Deerfoot SB at Glenmore", {})).toBe(false);
+    expect(shouldParsePost("DOT check stop on Deerfoot SB at Glenmore", {})).toBe(true);
+    expect(shouldParsePost("Question about DOT rules in general", {})).toBe(false);
+
+    // Global feed (e.g. r/Truckers, X, TikTok): needs both DOT enforcement and an Alberta place/road
+    expect(shouldParsePost("DOT inspection blitz on I-80 in Wyoming", { requireAlbertaContext: true })).toBe(false);
+    expect(shouldParsePost("DOT blitz on QE2 south of Red Deer right now", { requireAlbertaContext: true })).toBe(true);
+    expect(shouldParsePost("CVSE pulling trucks on Deerfoot NB", { requireAlbertaContext: true })).toBe(true);
+  });
 });
 
 describe("kml", () => {

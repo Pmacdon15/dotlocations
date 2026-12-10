@@ -1,7 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
-import { facebookLinkFor } from "@/lib/ingest/sources";
+import { sourceLinkFor, type SourceLink } from "@/lib/ingest/sources";
 
 export type Sighting = {
   id: string;
@@ -17,10 +17,10 @@ export type Sighting = {
   /** People who said "Not there" since the last confirmation (see sightingState). */
   notThereVotes: number;
   /**
-   * The newest Facebook post behind this sighting, or its group when the post
-   * can't be linked. Null for sightings that only came from the site.
+   * The newest social post behind this sighting, or its group/community when
+   * the post can't be linked. Null for sightings that only came from the site.
    */
-  facebook: { href: string; kind: "post" | "group" } | null;
+  sourceLink: SourceLink | null;
 };
 
 type Row = {
@@ -89,6 +89,6 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
     lastConfirmedAt: new Date(r.last_confirmed_at).toISOString(),
     confirmationCount: Number(r.confirmation_count),
     notThereVotes: Number(r.not_there_votes ?? 0),
-    facebook: facebookLinkFor(r.post_source_id, r.post_id, r.post_url),
+    sourceLink: sourceLinkFor(r.post_source_id, r.post_id, r.post_url),
   }));
 }

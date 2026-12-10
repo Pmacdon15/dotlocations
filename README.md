@@ -8,9 +8,10 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
   A new report within 500 m, or a "Still there" tap, restarts the clock — including on grey pins.
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
   Google My Maps / Google Earth.
-- **Facebook ingestion**: a Vercel Workflow reads public groups hourly through the ScrapeCreators API, prefilters
-  posts, parses new ones with Claude Haiku 5.5 on the Claude API, geocodes them inside Alberta (via OpenStreetMap
-  Nominatim & Overpass — no key needed) and merges them into the same pins.
+- **Social ingestion**: a Vercel Workflow polls public sources (Facebook groups, Reddit, X, Instagram,
+  Threads, Bluesky, and TikTok) on priority cadences through the ScrapeCreators API, prefilters posts,
+  parses new ones with Claude Haiku 5.5 on the Claude API, places them inside Alberta (via Claude Opus
+  with OpenStreetMap Nominatim & Overpass fallback) and merges them into the same pins.
 
 - **SEO & AI crawler rate limiting**: canonical domain `https://abdotwatch.com`, XML sitemap (`/sitemap.xml`), wide-open `robots.txt` (`/robots.txt`), Open Graph / Twitter cards, Web App Manifest, and Schema.org JSON-LD. Known AI bots are allowed to crawl everything but rate-limited to **10 pulls per hour** (advised in `robots.txt` via `Crawl-delay: 360` + `Request-Rate: 10/1h` and enforced in `src/proxy.ts` with HTTP 429).
 
@@ -110,20 +111,20 @@ interactive map. Everything else is optional and turns on automatically once its
    **Google Maps Platform → Map Management → Create Map ID**, choose **JavaScript** and **Vector**, and paste the
    generated Map ID into `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`.
 
-### 3. Anthropic / Claude API (`ANTHROPIC_API_KEY`) — optional (Facebook ingestion)
+### 3. Anthropic / Claude API (`ANTHROPIC_API_KEY`) — optional (social ingestion)
 
-Used to parse scraped Facebook posts into structured locations using `claude-haiku-5-5`.
+Used to parse scraped social posts into structured locations using `claude-haiku-5-5` and place them with `claude-opus-5-5`.
 
 1. Sign in at the [Claude Console](https://platform.claude.com/) and add billing/credits.
 2. Go to **API Keys → Create Key**, give it a name, and copy the key into `ANTHROPIC_API_KEY`.
 
-### 4. ScrapeCreators (`SCRAPECREATORS_API_KEY`) — optional (Facebook ingestion)
+### 4. ScrapeCreators (`SCRAPECREATORS_API_KEY`) — optional (social ingestion)
 
-Used to read recent posts from public Facebook groups (~1 credit per page of ~3 posts).
+Used to read recent public posts across Facebook groups, Reddit, X, Instagram, Threads, Bluesky, and TikTok.
 
 1. Sign up at [scrapecreators.com](https://scrapecreators.com/) and purchase credits or a plan.
 2. Copy your API key from the dashboard and set it as `SCRAPECREATORS_API_KEY`.
-3. Configure which public Facebook groups to poll in [`src/lib/ingest/sources.ts`](src/lib/ingest/sources.ts).
+3. Configure which sources to poll (and their hourly cadences) in [`src/lib/ingest/sources.ts`](src/lib/ingest/sources.ts).
 
 ### 5. Cron & rate-limit secrets (`CRON_SECRET`, `RATE_LIMIT_SALT`) — optional
 
@@ -156,16 +157,18 @@ Sign-in and profile stats are completely optional — leave these unset to run i
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud Console (**Maps JavaScript API**, HTTP-referrer restricted) | the interactive map (without it, only "report at my location" works) |
 | `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Google Cloud Console → Map Management (JavaScript, Vector) | draggable / custom markers in production (falls back to `DEMO_MAP_ID`) |
 | `CRON_SECRET` | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll` |
-| `ANTHROPIC_API_KEY` | Claude Console (`platform.claude.com`) | parsing Facebook posts (polls are skipped until set) |
-| `SCRAPECREATORS_API_KEY` | `scrapecreators.com` dashboard | Facebook ingestion (polls are skipped until set; ~1 credit per 3 posts read) |
+| `ANTHROPIC_API_KEY` | Claude Console (`platform.claude.com`) | parsing & placing social posts (polls are skipped until set) |
+| `SCRAPECREATORS_API_KEY` | `scrapecreators.com` dashboard | social ingestion across Facebook, Reddit, X, Instagram, Threads, Bluesky, and TikTok (polls are skipped until set) |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations) | sign-in / profile stats (off until set) |
 | `RATE_LIMIT_SALT` | optional random string | hashing IPs for rate limits (falls back to `CRON_SECRET`) |
 
 ## Polling
 
 `vercel.json` runs `/api/cron/poll` daily (works on any plan). It starts `pollSourcesForADay`, which polls
-every enabled source in `src/lib/ingest/sources.ts`, then sleeps an hour, 24 times. Posts are deduped by
-ID in `ingested_posts`, so nothing is parsed twice.
+enabled sources in `src/lib/ingest/sources.ts` on their configured cadences (`everyPolls`: hourly for primary
+Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, Threads, and Bluesky; every 4 h
+for TikTok), then sleeps an hour, 24 times. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
+so nothing is parsed twice.
 
 ## Scripts
 

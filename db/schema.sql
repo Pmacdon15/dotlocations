@@ -17,7 +17,7 @@ CREATE INDEX sightings_last_confirmed_idx ON sightings (last_confirmed_at DESC);
 CREATE TABLE reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   sighting_id uuid NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
-  source text NOT NULL CHECK (source IN ('manual', 'facebook')),
+  source text NOT NULL CHECK (source IN ('manual', 'facebook', 'reddit', 'x', 'instagram', 'threads', 'bluesky', 'tiktok')),
   user_id text,        -- Clerk user id, only when signed in; never shown publicly
   client_hash text,    -- salted hash of the IP, for rate limiting only
   note text,
@@ -36,7 +36,7 @@ CREATE TABLE ingested_posts (
   outcome text NOT NULL,
   parsed jsonb,
   sighting_id uuid REFERENCES sightings(id) ON DELETE SET NULL,
-  post_url text,       -- link to the original Facebook post
+  post_url text,       -- link to the original social post
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (source_id, post_id)
 );

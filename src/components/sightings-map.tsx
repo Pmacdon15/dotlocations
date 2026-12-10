@@ -312,14 +312,18 @@ export default function SightingsMap({
                 >
                   Open in Google Maps
                 </a>
-                {open.facebook ? (
+                {open.sourceLink ? (
                   <a
                     className="text-blue-700 underline"
-                    href={open.facebook.href}
+                    href={open.sourceLink.href}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {open.facebook.kind === "post" ? "Original post" : "Facebook group"}
+                    {open.sourceLink.kind === "post"
+                      ? `${open.sourceLink.platformLabel} post`
+                      : open.sourceLink.platform === "reddit"
+                        ? "Reddit"
+                        : `${open.sourceLink.platformLabel} group`}
                   </a>
                 ) : null}
                 <button

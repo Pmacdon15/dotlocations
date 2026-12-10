@@ -4,13 +4,84 @@ import {
   MAIN_GROUP,
   SOURCES,
   type Source,
+  enabledFacebookGroups,
   enabledSources,
   facebookLinkFor,
   isAcceptedSighting,
+  shouldPollSource,
   sourceById,
+  sourceLinkFor,
 } from "@/lib/ingest/sources";
 
 const SOURCE = MAIN_GROUP.id;
+
+describe("SOURCES registry", () => {
+  it("has unique source ids and covers every requested public platform", () => {
+    const ids = SOURCES.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const platforms = new Set(SOURCES.filter((s) => s.enabled).map((s) => s.platform));
+    expect(platforms).toEqual(
+      new Set(["facebook", "reddit", "x", "instagram", "threads", "bluesky", "tiktok"]),
+    );
+  });
+
+  it("includes both public Facebook groups and all four requested subreddits", () => {
+    const fbUrls = enabledFacebookGroups().map((s) => s.groupUrl);
+    expect(fbUrls).toEqual([
+      "https://www.facebook.com/groups/976539117196331/",
+      "https://www.facebook.com/groups/1431602617086496/",
+    ]);
+
+    const subreddits = SOURCES.filter((s) => s.kind === "reddit-subreddit-search").map((s) => s.subreddit);
+    expect(subreddits).toEqual(["Calgary", "Alberta", "Edmonton", "Truckers"]);
+  });
+});
+
+describe("shouldPollSource", () => {
+  it("respects enabled flag and everyPolls cadence", () => {
+    const hourly = SOURCES.find((s) => s.id === "fb-alberta-dot-sting-locations")!;
+    const everyTwo = SOURCES.find((s) => s.id === "ig-hashtag-albertadot")!;
+    const everyFour = SOURCES.find((s) => s.id === "tiktok-alberta-dot")!;
+
+    expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(hourly, i))).toEqual([true, true, true, true, true]);
+    expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(everyTwo, i))).toEqual([true, false, true, false, true]);
+    expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(everyFour, i))).toEqual([true, false, false, false, true]);
+    expect(shouldPollSource({ ...hourly, enabled: false }, 0)).toBe(false);
+  });
+});
+
+describe("sourceLinkFor", () => {
+  it("uses the stored post link with platform metadata", () => {
+    expect(sourceLinkFor("reddit-calgary", "t3_abc", "https://www.reddit.com/r/Calgary/comments/abc/dot/")).toEqual({
+      href: "https://www.reddit.com/r/Calgary/comments/abc/dot/",
+      kind: "post",
+      platform: "reddit",
+      platformLabel: "Reddit",
+    });
+
+    expect(sourceLinkFor("x-alberta-dot", "123", "https://x.com/driver/status/123")).toEqual({
+      href: "https://x.com/driver/status/123",
+      kind: "post",
+      platform: "x",
+      platformLabel: "X",
+    });
+  });
+
+  it("falls back to the subreddit when a Reddit row has no post_url", () => {
+    expect(sourceLinkFor("reddit-edmonton", "t3_xyz", null)).toEqual({
+      href: "https://www.reddit.com/r/Edmonton/",
+      kind: "group",
+      platform: "reddit",
+      platformLabel: "Reddit",
+    });
+  });
+
+  it("returns null for search-only platforms with no post_url", () => {
+    expect(sourceLinkFor("x-alberta-dot", "123", null)).toBeNull();
+    expect(sourceLinkFor("tiktok-alberta-dot", "123", null)).toBeNull();
+  });
+});
 
 describe("facebookLinkFor", () => {
   it("uses the stored post link", () => {
@@ -34,15 +105,14 @@ describe("facebookLinkFor", () => {
   });
 });
 
-describe("SOURCES config", () => {
-  it("has unique ids and group URLs", () => {
+describe("SOURCES config (per-source settings)", () => {
+  it("has unique ids", () => {
     expect(new Set(SOURCES.map((s) => s.id)).size).toBe(SOURCES.length);
-    expect(new Set(SOURCES.map((s) => s.groupUrl)).size).toBe(SOURCES.length);
   });
 
   it("uses https Facebook group URLs ending in a slash, so post links resolve under them", () => {
     for (const s of SOURCES) {
-      expect(s.groupUrl).toMatch(/^https:\/\/www\.facebook\.com\/groups\/\d+\/$/);
+      if (s.kind === "facebook-group") expect(s.groupUrl).toMatch(/^https:\/\/www\.facebook\.com\/groups\/\d+\/$/);
     }
   });
 
@@ -50,8 +120,9 @@ describe("SOURCES config", () => {
     for (const s of SOURCES) {
       expect(s.postsPerPoll).toBeGreaterThan(0);
       expect(s.postsPerPoll).toBeLessThanOrEqual(30);
-      expect(s.minConfidence).toBeGreaterThanOrEqual(0);
-      expect(s.minConfidence).toBeLessThanOrEqual(1);
+      const bar = s.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+      expect(bar).toBeGreaterThanOrEqual(0);
+      expect(bar).toBeLessThanOrEqual(1);
     }
   });
 
@@ -59,13 +130,14 @@ describe("SOURCES config", () => {
     for (const s of SOURCES.filter((s) => !s.enabled)) expect(s.note).toBeTruthy();
   });
 
-  it("keeps the original group first and enabled, since ids in the database point at it", () => {
-    expect(MAIN_GROUP.id).toBe("fb-alberta-dot-sting-locations");
-    expect(MAIN_GROUP.enabled).toBe(true);
+  it("keeps the private Facebook groups disabled", () => {
+    for (const id of ["fb-alberta-dot-photo-radar-watch", "fb-western-canada-dot-watch", "fb-southern-alberta-dot-sightings"]) {
+      expect(sourceById(id)?.enabled).toBe(false);
+    }
   });
 
-  it("polls both public groups", () => {
-    expect(enabledSources().map((s) => s.id)).toEqual(["fb-alberta-dot-sting-locations", "fb-ask-the-dot"]);
+  it("links people to both public Facebook groups", () => {
+    expect(enabledFacebookGroups().map((s) => s.id)).toEqual(["fb-alberta-dot-sting-locations", "fb-ask-the-dot"]);
   });
 });
 
@@ -80,11 +152,15 @@ describe("enabledSources and sourceById", () => {
     expect(sourceById("zzz", list)).toBeUndefined();
     expect(sourceById(null, list)).toBeUndefined();
   });
+  it("never polls a disabled source", () => {
+    for (const s of SOURCES.filter((s) => !s.enabled)) expect(shouldPollSource(s, 0)).toBe(false);
+  });
 });
 
 describe("facebookLinkFor with several groups", () => {
   it("rebuilds post links under the post's own group", () => {
-    const ask = SOURCES.find((s) => s.id === "fb-ask-the-dot") ?? MAIN_GROUP;
+    const ask = SOURCES.find((s) => s.id === "fb-ask-the-dot");
+    if (ask?.kind !== "facebook-group") throw new Error("Ask the D.O.T. missing");
     expect(facebookLinkFor(ask.id, "77", null)).toEqual({ href: `${ask.groupUrl}posts/77/`, kind: "post" });
     expect(facebookLinkFor(ask.id, null, null)).toEqual({ href: ask.groupUrl, kind: "group" });
   });
@@ -98,11 +174,11 @@ describe("isAcceptedSighting", () => {
     expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.5 }, strict)).toBe(false);
     expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.6 }, strict)).toBe(true);
   });
-  it("uses the default bar for an unknown source", () => {
+  it("uses the default bar for an unknown source or one without its own", () => {
     expect(isAcceptedSighting({ is_dot_sighting: true, confidence: DEFAULT_MIN_CONFIDENCE }, undefined)).toBe(true);
-    expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.39 }, undefined)).toBe(false);
+    expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.39 }, MAIN_GROUP)).toBe(false);
   });
   it("holds Ask the D.O.T. to a stricter bar than the sightings group", () => {
-    expect(sourceById("fb-ask-the-dot")?.minConfidence).toBeGreaterThan(MAIN_GROUP.minConfidence);
+    expect(sourceById("fb-ask-the-dot")?.minConfidence).toBeGreaterThan(MAIN_GROUP.minConfidence ?? DEFAULT_MIN_CONFIDENCE);
   });
 });

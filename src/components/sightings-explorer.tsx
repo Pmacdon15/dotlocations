@@ -7,9 +7,7 @@ import { confirmStillThere, reportNotThere, reportSighting, type ActionResult } 
 import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
-import { enabledSources } from "@/lib/ingest/sources";
-
-const GROUPS = enabledSources();
+import { enabledFacebookGroups } from "@/lib/ingest/sources";
 import { DIRECTIONS, distanceMeters, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
 import type { LocationSuggestion } from "@/lib/location-search";
 import { MOVE_RULES } from "@/lib/move-rules";
@@ -24,6 +22,8 @@ import {
 } from "@/lib/nearby";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { useNow } from "./use-now";
+
+const GROUPS = enabledFacebookGroups();
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
@@ -433,14 +433,18 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
                     {s.lowConfidence ? " · location approximate" : ""}
                     {s.notThereVotes ? ` · ${notThereText(s.notThereVotes)}` : ""}
                   </p>
-                  {s.facebook ? (
+                  {s.sourceLink ? (
                     <a
-                      href={s.facebook.href}
+                      href={s.sourceLink.href}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
                     >
-                      {s.facebook.kind === "post" ? "View original Facebook post" : "From the Facebook group"}
+                      {s.sourceLink.kind === "post"
+                        ? `View original ${s.sourceLink.platformLabel} post`
+                        : s.sourceLink.platform === "reddit"
+                          ? "From Reddit"
+                          : `From the ${s.sourceLink.platformLabel} group`}
                     </a>
                   ) : null}
                 </div>

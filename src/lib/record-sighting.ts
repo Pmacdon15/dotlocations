@@ -1,6 +1,9 @@
 import "server-only";
 import { sql } from "@/lib/db";
 import { MERGE_RADIUS_M } from "@/lib/geo";
+import type { SourcePlatform } from "@/lib/ingest/sources";
+
+export type ReportSource = "manual" | SourcePlatform;
 
 export type NewReport = {
   lat: number;
@@ -9,11 +12,11 @@ export type NewReport = {
   road?: string | null;
   direction?: string | null;
   lowConfidence?: boolean;
-  source: "manual" | "facebook";
+  source: ReportSource;
   userId?: string | null;
   clientHash?: string | null;
   note?: string | null;
-  /** When the sighting was seen. Defaults to now; Facebook uses the post time. */
+  /** When the sighting was seen. Defaults to now; social posts use the post time. */
   confirmedAt?: Date;
 };
 

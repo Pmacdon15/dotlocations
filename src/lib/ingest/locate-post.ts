@@ -30,14 +30,19 @@ export type Location = z.infer<typeof locationSchema>;
 
 let client: Anthropic | null = null;
 
-export async function locatePost(text: string, parsed: ParsedPost): Promise<(Place & { confidence: number }) | null> {
+export async function locatePost(
+  text: string,
+  parsed: ParsedPost,
+  sourceContext?: string,
+): Promise<(Place & { confidence: number }) | null> {
   client ??= new Anthropic(); // reads ANTHROPIC_API_KEY
+  const prefix = sourceContext ? `Source: ${sourceContext}\n` : "";
   const response = await client.messages.parse({
     model: LOCATE_MODEL,
     max_tokens: 8192,
     output_config: { effort: "medium", format: zodOutputFormat(locationSchema) },
     system:
-      "You place Alberta, Canada DOT / CVSE check-stop sightings from Facebook posts on the map. " +
+      "You place Alberta, Canada DOT / CVSE check-stop sightings from social media posts on the map. " +
       "Use your knowledge of Alberta's roads, interchanges and towns to give the latitude and " +
       "longitude of the spot on the road where the post says the stop is, taking the travel " +
       "direction into account: 'westbound just before X' is on the east side of X. If a road meets " +
@@ -47,7 +52,7 @@ export async function locatePost(text: string, parsed: ParsedPost): Promise<(Pla
       {
         role: "user",
         content:
-          `Post:\n"""\n${text.slice(0, 2000)}\n"""\n\n` +
+          `${prefix}Post:\n"""\n${text.slice(0, 2000)}\n"""\n\n` +
           `Already extracted: ${JSON.stringify({
             road: parsed.road,
             direction: parsed.direction,

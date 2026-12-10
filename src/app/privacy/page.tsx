@@ -4,7 +4,7 @@ import { buildPageMetadata } from "@/lib/site";
 export const metadata = buildPageMetadata({
   title: "Privacy Policy",
   description:
-    "How AB DOT Watch handles anonymous Alberta DOT sighting reports, hashed IP rate limiting, optional Clerk accounts, and public Facebook group posts.",
+    "How AB DOT Watch handles anonymous Alberta DOT sighting reports, hashed IP rate limiting, optional Clerk accounts, and public social posts.",
   path: "/privacy",
 });
 
@@ -47,10 +47,11 @@ export default function PrivacyPage() {
         Sign-in is optional and handled by Clerk. We only use your account to show your own stats.
       </p>
 
-      <h2 className="text-lg font-semibold">Facebook posts</h2>
+      <h2 className="text-lg font-semibold">Public social posts</h2>
       <p>
-        We read public posts from public Facebook groups to find sighting locations. We keep the
-        post ID, its time and the parsed location. We do not store the author&apos;s name or profile.
+        We read public posts from public Facebook groups, Reddit, X, Instagram, Threads, Bluesky,
+        and TikTok to find sighting locations. We keep the post ID, link, time, and parsed
+        location. We do not store the author&apos;s name or profile.
       </p>
 
       <h2 className="text-lg font-semibold">Location</h2>
