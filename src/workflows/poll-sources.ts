@@ -76,6 +76,10 @@ async function fetchUnseenPosts(source: Source): Promise<GroupPost[]> {
     select post_id from ingested_posts
     where source_id = ${source.id} and post_id = any(${ids})
       and not (outcome = 'stale' and posted_at > now() - interval '12 hours')
+      -- A miss saved by an older deployment's run (before Claude placed posts)
+      -- is tried again while it could still show on the map.
+      and not (outcome = 'no_location' and posted_at > now() - interval '12 hours'
+               and coalesce(parsed->>'locator', '') <> 'claude')
   `) as { post_id: string }[];
   const seenIds = new Set(seen.map((r) => r.post_id));
   return posts.filter((p) => !seenIds.has(p.id));
@@ -101,6 +105,10 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     select 1 from ingested_posts
     where source_id = ${sourceId} and post_id = ${post.id}
       and not (outcome = 'stale' and posted_at > now() - interval '12 hours')
+      -- A miss saved by an older deployment's run (before Claude placed posts)
+      -- is tried again while it could still show on the map.
+      and not (outcome = 'no_location' and posted_at > now() - interval '12 hours'
+               and coalesce(parsed->>'locator', '') <> 'claude')
   `) as unknown[];
   if (already.length) return "duplicate";
 
@@ -121,6 +129,8 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
         -- Two overlapping runs can race on a post: when this one pinned it,
         -- keep the link to its sighting even if the other saved a miss first.
         or (excluded.outcome = 'pinned' and ingested_posts.sighting_id is null)
+        or (ingested_posts.outcome = 'no_location'
+          and coalesce(ingested_posts.parsed->>'locator', '') <> 'claude')
     `;
     return outcome;
   };
@@ -143,7 +153,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     return null;
   });
   place ??= query ? await geocodeInAlberta(query) : null;
-  if (!place) return save("no_location", parsed);
+  if (!place) return save("no_location", { ...parsed, locator: "claude" });
 
   const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
     .filter(Boolean)
@@ -158,5 +168,5 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     source: "facebook",
     confirmedAt: postedAt,
   });
-  return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
+  return save("pinned", { ...parsed, locator: "claude", placed_at: place.displayName }, sightingId);
 }
