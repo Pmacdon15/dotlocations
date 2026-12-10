@@ -12,8 +12,6 @@ type Props = {
   sightings: VisibleSighting[];
   now: number;
   bias: { lat: number; lng: number } | null;
-  locating: boolean;
-  onLocateMe: () => void;
   onSelectPlace: (place: LocationSuggestion) => void;
   onSelectSighting: (sighting: VisibleSighting) => void;
 };
@@ -28,8 +26,6 @@ export function LocationSearch({
   sightings,
   now,
   bias,
-  locating,
-  onLocateMe,
   onSelectPlace,
   onSelectSighting,
 }: Props) {
@@ -213,8 +209,8 @@ export function LocationSearch({
     activeIndex >= 0 && options[activeIndex] ? `${listboxId}-${activeIndex}` : undefined;
 
   return (
-    <div ref={containerRef} className="mb-3 flex flex-col gap-2 sm:flex-row">
-      <form onSubmit={handleSubmit} className="relative flex-1" role="search">
+    <div ref={containerRef} className="mb-3">
+      <form onSubmit={handleSubmit} className="relative" role="search">
         <label htmlFor={`${listboxId}-input`} className="sr-only">
           Search Alberta locations or DOT sightings
         </label>
@@ -378,27 +374,7 @@ export function LocationSearch({
           </div>
         ) : null}
       </form>
-
-      <button
-        type="button"
-        onClick={onLocateMe}
-        disabled={locating}
-        className="inline-flex items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
-      >
-        <CrosshairIcon className={`h-4 w-4 ${locating ? "animate-pulse text-blue-600" : "text-blue-600 dark:text-blue-400"}`} />
-        <span>{locating ? "Finding you…" : "My location"}</span>
-      </button>
     </div>
-  );
-}
-
-export function CrosshairIcon({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
-      <circle cx="12" cy="12" r="3" />
-      <circle cx="12" cy="12" r="7" />
-      <path strokeLinecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
-    </svg>
   );
 }
 
