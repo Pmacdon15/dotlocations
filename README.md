@@ -9,7 +9,7 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
   Google My Maps / Google Earth.
 - **Social ingestion**: a Vercel Workflow polls public sources (Facebook groups, Reddit, X, Instagram,
-  Threads, Bluesky, and TikTok) on priority cadences through the ScrapeCreators API, prefilters posts,
+  Threads, and TikTok) on priority cadences through the ScrapeCreators API, prefilters posts,
   parses new ones with Claude Haiku 5.5 on the Claude API, places them inside Alberta (via Claude Opus
   with OpenStreetMap Nominatim & Overpass fallback) and merges them into the same pins.
 
@@ -167,7 +167,7 @@ Sign-in and profile stats are completely optional — leave these unset to run i
 
 `vercel.json` runs `/api/cron/poll` daily (works on any plan). It starts `pollSourcesForADay`, which polls
 enabled sources in `src/lib/ingest/sources.ts` on their configured cadences (`everyPolls`: hourly for primary
-Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, Threads, and Bluesky; every 4 h
+Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads; every 4 h
 for TikTok), then sleeps an hour, 24 times. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
 so nothing is parsed twice.
 

@@ -21,7 +21,7 @@ describe("SOURCES registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
 
     const platforms = new Set(SOURCES.filter((s) => s.enabled).map((s) => s.platform));
-    expect(platforms).toEqual(new Set(["facebook", "reddit", "x", "instagram", "threads", "bluesky", "tiktok"]));
+    expect(platforms).toEqual(new Set(["facebook", "reddit", "x", "instagram", "threads", "tiktok"]));
   });
 
   it("includes both public Facebook groups and all four requested subreddits", () => {
@@ -39,7 +39,7 @@ describe("SOURCES registry", () => {
 describe("shouldPollSource", () => {
   it("respects enabled flag and everyPolls cadence", () => {
     const hourly = SOURCES.find((s) => s.id === "fb-alberta-dot-sting-locations")!;
-    const everyTwo = SOURCES.find((s) => s.id === "ig-hashtag-albertadot")!;
+    const everyTwo = SOURCES.find((s) => s.id === "ig-hashtag-yyctraffic")!;
     const everyFour = SOURCES.find((s) => s.id === "tiktok-alberta-dot")!;
 
     expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(hourly, i))).toEqual([true, true, true, true, true]);
