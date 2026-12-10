@@ -133,6 +133,7 @@ describe("route files", () => {
     for (const name of [
       "layout.tsx",
       "page.tsx",
+      "history/page.tsx",
       "faq/page.tsx",
       "profile/page.tsx",
       "privacy/page.tsx",

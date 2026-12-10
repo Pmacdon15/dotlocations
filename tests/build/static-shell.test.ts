@@ -83,7 +83,7 @@ describe.skipIf(!built && !process.env.REQUIRE_BUILD)("next build output", () =>
   const entryFor = (route: string) => manifest.routes[route] ?? manifest.dynamicRoutes[route];
 
   it("built the app's pages", () => {
-    for (const route of ["/", "/faq", "/profile", "/privacy", "/terms"]) {
+    for (const route of ["/", "/history", "/faq", "/profile", "/privacy", "/terms"]) {
       expect(pages).toContain(route);
     }
   });
@@ -122,8 +122,8 @@ describe.skipIf(!built && !process.env.REQUIRE_BUILD)("next build output", () =>
     expect(symbolFor(manifest.routes[route])).toBe("○");
   });
 
-  it("keeps the map and profile frames in their static shells (◐)", () => {
-    for (const route of ["/", "/profile"]) {
+  it("keeps the map, history, and profile frames in their static shells (◐)", () => {
+    for (const route of ["/", "/history", "/profile"]) {
       expect(symbolFor(manifest.routes[route]), route).toBe("◐");
     }
   });

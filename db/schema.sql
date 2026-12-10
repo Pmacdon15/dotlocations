@@ -13,6 +13,7 @@ CREATE TABLE sightings (
   confirmation_count integer NOT NULL DEFAULT 1
 );
 CREATE INDEX sightings_last_confirmed_idx ON sightings (last_confirmed_at DESC);
+CREATE INDEX sightings_first_reported_idx ON sightings (first_reported_at ASC);
 
 CREATE TABLE reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -25,6 +26,7 @@ CREATE TABLE reports (
   kind text NOT NULL DEFAULT 'sighting' CHECK (kind IN ('sighting', 'not_there')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX reports_sighting_created_idx ON reports (sighting_id, created_at ASC);
 CREATE INDEX reports_not_there_idx ON reports (sighting_id, created_at) WHERE kind = 'not_there';
 CREATE INDEX reports_user_idx ON reports (user_id, created_at DESC);
 CREATE INDEX reports_client_idx ON reports (client_hash, created_at DESC);

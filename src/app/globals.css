@@ -26,3 +26,115 @@ select option {
   background-color: var(--background);
   color: var(--foreground);
 }
+
+/* Brand-consistent native range slider for the History timeline.
+   WebKit and Firefox pseudo-elements are intentionally in separate rules so
+   neither browser drops the other's selectors. */
+input[type="range"].history-slider {
+  --slider-track-size: 0.5rem;
+  --slider-thumb-size: 1.25rem;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: #64748b;
+  --slider-fill-color: #dc2626;
+  --slider-thumb-color: var(--slider-fill-color);
+  --slider-thumb-ring: #ffffff;
+  --slider-direction: to right;
+  --attr-min: attr(min type(<number>), 0);
+  --attr-max: attr(max type(<number>), 100);
+  --control-value: attr(value type(<number>), 0);
+  /* biome-ignore lint/correctness/noUnknownFunction: CSS Values 5 progress() with @supports fallback below */
+  --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
+
+  appearance: none;
+  inline-size: 100%;
+  block-size: 2.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].history-slider:dir(rtl) {
+  --slider-direction: to left;
+}
+
+@media (prefers-color-scheme: dark) {
+  input[type="range"].history-slider {
+    --slider-track-color: #64748b;
+    --slider-fill-color: #f87171;
+    --slider-thumb-color: #f87171;
+    --slider-thumb-ring: #0f172a;
+  }
+}
+
+/* biome-ignore lint/correctness/noUnknownFunction: feature-detecting CSS Values 5 progress() for fallback */
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type="range"].history-slider {
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+      max(1, (var(--attr-max) - var(--attr-min))) *
+      100%
+    );
+  }
+}
+
+input[type="range"].history-slider:focus-visible {
+  outline: 2px solid var(--slider-fill-color);
+  outline-offset: 4px;
+  border-radius: 0.25rem;
+}
+
+input[type="range"].history-slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* WebKit / Blink */
+input[type="range"].history-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].history-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 2px solid var(--slider-thumb-ring);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.35);
+}
+
+/* Firefox */
+input[type="range"].history-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].history-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].history-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid var(--slider-thumb-ring);
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.35);
+}
