@@ -114,8 +114,11 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
         posted_at = excluded.posted_at, outcome = excluded.outcome,
         parsed = excluded.parsed, sighting_id = excluded.sighting_id,
         post_url = excluded.post_url
-      where ingested_posts.outcome = 'stale'
-        and ingested_posts.posted_at > now() - interval '12 hours'
+      where (ingested_posts.outcome = 'stale'
+          and ingested_posts.posted_at > now() - interval '12 hours')
+        -- Two overlapping runs can race on a post: when this one pinned it,
+        -- keep the link to its sighting even if the other saved a miss first.
+        or (excluded.outcome = 'pinned' and ingested_posts.sighting_id is null)
     `;
     return outcome;
   };
