@@ -411,14 +411,16 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
               key={s.id}
               className={`rounded-lg border bg-white p-3 dark:bg-slate-900 ${
                 s.state === "unconfirmed"
-                  ? "border-slate-200 opacity-70 dark:border-slate-700"
+                  ? "border-slate-300 opacity-85 dark:border-slate-600"
                   : "border-red-200 dark:border-red-900"
               }`}
             >
               <div className="flex items-start gap-3">
                 <span
                   className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${
-                    s.state === "active" ? "bg-red-600" : "bg-slate-400"
+                    s.state === "active"
+                      ? "bg-red-600"
+                      : "border border-slate-800 bg-slate-500 dark:border-slate-100 dark:bg-slate-400"
                   }`}
                   aria-hidden
                 />
@@ -589,7 +591,9 @@ function NearbySightingsPanel({
               >
                 <span
                   className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                    s.state === "active" ? "bg-red-600" : "bg-slate-400"
+                    s.state === "active"
+                      ? "bg-red-600"
+                      : "border border-slate-800 bg-slate-500 dark:border-slate-100 dark:bg-slate-400"
                   }`}
                   aria-hidden="true"
                 />
