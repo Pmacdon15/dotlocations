@@ -9,8 +9,8 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
   Google My Maps / Google Earth.
 - **Facebook ingestion**: a Vercel Workflow reads public groups hourly through the ScrapeCreators API, prefilters
-  posts, parses new ones with Claude Haiku 5.5 on the Claude API, geocodes them inside Alberta and
-  merges them into the same pins.
+  posts, parses new ones with Claude Haiku 5.5 on the Claude API, geocodes them inside Alberta (via OpenStreetMap
+  Nominatim & Overpass — no key needed) and merges them into the same pins.
 
 - **SEO & AI crawler rate limiting**: canonical domain `https://abdotwatch.com`, XML sitemap (`/sitemap.xml`), wide-open `robots.txt` (`/robots.txt`), Open Graph / Twitter cards, Web App Manifest, and Schema.org JSON-LD. Known AI bots are allowed to crawl everything but rate-limited to **10 pulls per hour** (advised in `robots.txt` via `Crawl-delay: 360` + `Request-Rate: 10/1h` and enforced in `src/proxy.ts` with HTTP 429).
 
@@ -19,20 +19,147 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
 Next.js 16 (Cache Components + PPR) · TypeScript · Tailwind · Neon Postgres · Clerk (optional sign-in) ·
 Vercel Workflows · ScrapeCreators · Claude API · Google Maps JavaScript API.
 
-## Environment variables
+## Quick start (local setup)
+
+### Prerequisites
+
+- [Bun](https://bun.sh/) (v1.4+)
+- Node.js 22+ (required by `scripts/migrate.mjs` for built-in `WebSocket`)
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/Pmacdon15/dotlocations.git
+cd dotlocations
+bun install
+```
+
+### 2. Configure environment variables
+
+Create a `.env.local` file in the project root (or run `vercel env pull` if you are collaborating on an existing
+Vercel project). Follow [Getting API keys & services](#getting-api-keys--services) below to obtain each value.
+
+```dotenv
+# Required — Neon Postgres
+DATABASE_URL="postgresql://user:password@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require"
+
+# Required for the interactive map (without it, only "report at my location" works)
+NEXT_PUBLIC_GOOGLE_MAPS_API_KEY="AIza..."
+# Optional locally (falls back to DEMO_MAP_ID); recommended in production
+NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID=""
+
+# Optional — automated Facebook group ingestion (skipped until both keys + CRON_SECRET are set)
+CRON_SECRET=""
+ANTHROPIC_API_KEY=""
+SCRAPECREATORS_API_KEY=""
+
+# Optional — user sign-in / profile stats (disabled until set; anonymous reporting always works)
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=""
+CLERK_SECRET_KEY=""
+
+# Optional — salt for hashing IPs for rate limiting (falls back to CRON_SECRET)
+RATE_LIMIT_SALT=""
+```
+
+### 3. Initialize the database
+
+Run [`db/schema.sql`](db/schema.sql) once against your Neon database using the Neon SQL Editor or `psql`:
+
+```bash
+psql "$DATABASE_URL" -f db/schema.sql
+```
+
+To apply any incremental migrations manually later:
+
+```bash
+bun run migrate
+```
+
+### 4. Start the dev server
+
+```bash
+bun dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## Getting API keys & services
+
+Only **Neon Postgres** is strictly required to boot the app, and **Google Maps** is needed to display the
+interactive map. Everything else is optional and turns on automatically once its keys are set.
+
+### 1. Neon Postgres (`DATABASE_URL`) — required
+
+1. Create an account at [neon.tech](https://neon.tech/) and create a new project.
+2. Open **Connect** in your project dashboard and copy the Postgres connection string (with `?sslmode=require`).
+3. Set it as `DATABASE_URL` in `.env.local` (and in your hosting provider's environment variables).
+4. Open the **SQL Editor** in Neon and run the contents of [`db/schema.sql`](db/schema.sql) to create the tables.
+
+### 2. Google Maps (`NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`, `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`) — required for the map
+
+1. Go to the [Google Cloud Console](https://console.cloud.google.com/), create or select a project, and attach a
+   billing account (Google Maps Platform includes a monthly free usage tier).
+2. Open **APIs & Services → Library**, search for **Maps JavaScript API**, and click **Enable**.
+3. Open **APIs & Services → Credentials → Create Credentials → API key** and copy the key into
+   `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`.
+4. Restrict the key before deploying:
+   - Under **Application restrictions**, select **Websites (HTTP referrers)** and allow your domains (e.g.
+     `http://localhost:3000/*` for local development and `https://your-domain.com/*` for production).
+   - Under **API restrictions**, restrict the key to **Maps JavaScript API**.
+5. *(Recommended for production)* To use custom/draggable Advanced Markers without `DEMO_MAP_ID`, open
+   **Google Maps Platform → Map Management → Create Map ID**, choose **JavaScript** and **Vector**, and paste the
+   generated Map ID into `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`.
+
+### 3. Anthropic / Claude API (`ANTHROPIC_API_KEY`) — optional (Facebook ingestion)
+
+Used to parse scraped Facebook posts into structured locations using `claude-haiku-5-5`.
+
+1. Sign in at the [Claude Console](https://platform.claude.com/) and add billing/credits.
+2. Go to **API Keys → Create Key**, give it a name, and copy the key into `ANTHROPIC_API_KEY`.
+
+### 4. ScrapeCreators (`SCRAPECREATORS_API_KEY`) — optional (Facebook ingestion)
+
+Used to read recent posts from public Facebook groups (~1 credit per page of ~3 posts).
+
+1. Sign up at [scrapecreators.com](https://scrapecreators.com/) and purchase credits or a plan.
+2. Copy your API key from the dashboard and set it as `SCRAPECREATORS_API_KEY`.
+3. Configure which public Facebook groups to poll in [`src/lib/ingest/sources.ts`](src/lib/ingest/sources.ts).
+
+### 5. Cron & rate-limit secrets (`CRON_SECRET`, `RATE_LIMIT_SALT`) — optional
+
+- Generate a random token for `CRON_SECRET`:
+  ```bash
+  openssl rand -hex 32
+  ```
+- In Vercel, adding `CRON_SECRET` automatically sends `Authorization: Bearer $CRON_SECRET` to `/api/cron/poll` when
+  the daily cron in [`vercel.json`](vercel.json) runs.
+- If you also want the post-deploy GitHub Action ([`.github/workflows/poll-after-deploy.yml`](.github/workflows/poll-after-deploy.yml))
+  to start polling after merges to `main`, add the same `CRON_SECRET` under your GitHub repo's
+  **Settings → Secrets and variables → Actions**, and update the URL in that workflow to your own domain.
+- Optionally generate a separate random string for `RATE_LIMIT_SALT` (used to salt hashed client IPs for rate
+  limiting; falls back to `CRON_SECRET`).
+
+### 6. Clerk (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`) — optional (sign-in)
+
+Sign-in and profile stats are completely optional — leave these unset to run in anonymous-only mode.
+
+1. Create a new application at [clerk.com](https://clerk.com/) (Organizations are not needed).
+2. In the Clerk dashboard, go to **Configure → API Keys**.
+3. Copy the **Publishable Key** into `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and the **Secret Key** into
+   `CLERK_SECRET_KEY`.
+
+## Environment variables reference
 
 | Name | Where it comes from | Needed for |
 | --- | --- | --- |
-| `DATABASE_URL` | Neon project `dotlocations` | everything |
-| `CRON_SECRET` | random; set in Vercel | `/api/cron/poll` |
-| `ANTHROPIC_API_KEY` | Claude Console (platform.claude.com) | parsing Facebook posts (polls are skipped until set) |
-| `SCRAPECREATORS_API_KEY` | scrapecreators.com account | Facebook ingestion (polls are skipped until set; ~1 credit per 3 posts read) |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk app (no organizations) | sign-in / profile stats (off until set) |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud console — enable **Maps JavaScript API**; restrict the key to your domains (HTTP referrers) | the map (without it, only "report at my location" works) |
-| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Google Cloud console → Map Management (JavaScript, vector) | draggable / custom markers in production (falls back to `DEMO_MAP_ID`) |
+| `DATABASE_URL` | Neon Postgres connection string | everything |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud Console (**Maps JavaScript API**, HTTP-referrer restricted) | the interactive map (without it, only "report at my location" works) |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Google Cloud Console → Map Management (JavaScript, Vector) | draggable / custom markers in production (falls back to `DEMO_MAP_ID`) |
+| `CRON_SECRET` | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll` |
+| `ANTHROPIC_API_KEY` | Claude Console (`platform.claude.com`) | parsing Facebook posts (polls are skipped until set) |
+| `SCRAPECREATORS_API_KEY` | `scrapecreators.com` dashboard | Facebook ingestion (polls are skipped until set; ~1 credit per 3 posts read) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations) | sign-in / profile stats (off until set) |
 | `RATE_LIMIT_SALT` | optional random string | hashing IPs for rate limits (falls back to `CRON_SECRET`) |
-
-Locally, run `vercel env pull` to get one.
 
 ## Polling
 
@@ -43,9 +170,12 @@ ID in `ingested_posts`, so nothing is parsed twice.
 ## Scripts
 
 ```bash
-bun dev          # local dev
-bun run test     # unit tests
-bun run build    # production build
+bun dev           # local dev
+bun run test      # unit tests
+bun run typecheck # TypeScript check
+bun run lint      # ESLint
+bun run migrate   # apply db/migrations/*.sql manually
+bun run build     # production build
 ```
 
 ## Schema
@@ -57,3 +187,8 @@ folded into `db/schema.sql`. They are applied automatically: the production buil
 on Vercel runs `scripts/migrate.mjs` before `next build`, which applies any file
 not yet listed in the `schema_migrations` table. If a migration fails, the build
 fails and the current deployment stays live. Preview and local builds skip it.
+
+## License
+
+Released into the public domain under [The Unlicense](LICENSE). Anyone is free to use, modify, or
+redistribute this code for any purpose, completely at their own risk, with no warranty of any kind.

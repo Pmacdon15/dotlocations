@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import { InstallBanner } from "@/components/install-app";
 import { NotLiveBanner, SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { authEnabled } from "@/lib/auth-config";
 import { buildSiteJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
@@ -22,6 +23,11 @@ export const metadata: Metadata = {
   },
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
+  appleWebApp: {
+    capable: true,
+    title: SITE_NAME,
+    statusBarStyle: "black",
+  },
   keywords: SITE_KEYWORDS,
   authors: [{ name: SITE_NAME, url: SITE_URL }],
   creator: SITE_NAME,
@@ -87,6 +93,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <body className="flex min-h-full flex-col bg-background text-foreground">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
       <NotLiveBanner />
+      <InstallBanner />
       <SiteHeader />
       <div className="flex flex-1 flex-col">{children}</div>
       <SiteFooter />
