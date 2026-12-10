@@ -13,7 +13,7 @@ import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
 import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
-import type { Draft, Selection } from "./sightings-explorer";
+import type { Draft, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 /** Advanced markers need a Map ID. DEMO_MAP_ID works for development. */
@@ -27,9 +27,12 @@ type Props = {
   focusKey: number;
   /** A sighting picked from the list: the map flies to it and opens its popup. */
   selected: Selection | null;
+  /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
+  moving: Moving | null;
   onPick: (spot: Draft) => void;
   onConfirm: (id: string) => void;
   onNotThere: (id: string) => void;
+  onAdjust: (id: string) => void;
   pending: boolean;
 };
 
@@ -102,7 +105,19 @@ function FlyToSelected({ target }: { target: { lat: number; lng: number; key: nu
   return null;
 }
 
-export default function SightingsMap({ sightings, now, draft, focusKey, selected, onPick, onConfirm, onNotThere, pending }: Props) {
+export default function SightingsMap({
+  sightings,
+  now,
+  draft,
+  focusKey,
+  selected,
+  moving,
+  onPick,
+  onConfirm,
+  onNotThere,
+  onAdjust,
+  pending,
+}: Props) {
   const dark = usePrefersDark();
   const [openId, setOpenId] = useState<string | null>(null);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
@@ -157,6 +172,8 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
 
         {sightings.map((s) => {
           const active = s.state === "active";
+          // While its pin is being moved, the old spot stays faintly visible for reference.
+          const beingMoved = moving?.id === s.id;
           return (
             <AdvancedMarker
               key={s.id}
@@ -167,7 +184,7 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
               onClick={() => setOpenId(s.id)}
             >
               <span
-                className={`block rounded-full border-2 ${
+                className={`block rounded-full border-2 ${beingMoved ? "opacity-40" : ""} ${
                   active
                     ? "h-5 w-5 border-red-800 bg-red-600/85"
                     : "h-4 w-4 border-dashed border-slate-500 bg-slate-400/50"
@@ -235,6 +252,18 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
                   Not there
                 </button>
               </p>
+              <p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenId(null);
+                    onAdjust(open.id);
+                  }}
+                  className="text-xs text-slate-600 underline"
+                >
+                  Wrong spot? Adjust location
+                </button>
+              </p>
             </div>
           </InfoWindow>
         ) : null}
@@ -244,7 +273,7 @@ export default function SightingsMap({ sightings, now, draft, focusKey, selected
             position={draft}
             draggable
             zIndex={1000}
-            title="Your report — drag to adjust"
+            title={moving ? "New location — drag to adjust" : "Your report — drag to adjust"}
             onDragEnd={(e) => {
               const ll = e.latLng;
               if (ll) onPick({ lat: ll.lat(), lng: ll.lng() });

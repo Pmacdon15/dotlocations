@@ -48,4 +48,10 @@ bun run build    # production build
 
 ## Schema
 
-`db/schema.sql` — `sightings`, `reports`, `ingested_posts`.
+`db/schema.sql` — `sightings`, `reports`, `ingested_posts`, `sighting_moves`.
+
+Schema changes go in `db/migrations/NNNN_name.sql` (safe to re-run) and are also
+folded into `db/schema.sql`. They are applied automatically: the production build
+on Vercel runs `scripts/migrate.mjs` before `next build`, which applies any file
+not yet listed in the `schema_migrations` table. If a migration fails, the build
+fails and the current deployment stays live. Preview and local builds skip it.

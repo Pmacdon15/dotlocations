@@ -1,6 +1,7 @@
 import { sleep } from "workflow";
 import { SOURCES, type Source } from "@/lib/ingest/sources";
 import type { GroupPost } from "@/lib/ingest/scrapecreators";
+import type { Place } from "@/lib/ingest/geocode";
 
 /**
  * Polls every source about once an hour, `polls` times. The daily cron (works
@@ -88,6 +89,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const { mentionsAlbertaRoad } = await import("@/lib/ingest/prefilter");
   const { parsePost } = await import("@/lib/ingest/parse-post");
   const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
+  const { locatePost } = await import("@/lib/ingest/locate-post");
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { safeFacebookUrl } = await import("@/lib/ingest/scrapecreators");
@@ -114,8 +116,11 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
         posted_at = excluded.posted_at, outcome = excluded.outcome,
         parsed = excluded.parsed, sighting_id = excluded.sighting_id,
         post_url = excluded.post_url
-      where ingested_posts.outcome = 'stale'
-        and ingested_posts.posted_at > now() - interval '12 hours'
+      where (ingested_posts.outcome = 'stale'
+          and ingested_posts.posted_at > now() - interval '12 hours')
+        -- Two overlapping runs can race on a post: when this one pinned it,
+        -- keep the link to its sighting even if the other saved a miss first.
+        or (excluded.outcome = 'pinned' and ingested_posts.sighting_id is null)
     `;
     return outcome;
   };
@@ -131,7 +136,13 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const query =
     parsed.geocode_query ??
     [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
-  const place = query ? await geocodeInAlberta(query) : null;
+  // Opus reads direction and "just before" the way a person would; the
+  // geocoder is the fallback when it can't place the post or errors.
+  let place: Place | null = await locatePost(post.text ?? "", parsed).catch((err) => {
+    console.warn(`[poll] ${sourceId}: locating post ${post.id} with Claude failed`, err);
+    return null;
+  });
+  place ??= query ? await geocodeInAlberta(query) : null;
   if (!place) return save("no_location", parsed);
 
   const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
@@ -147,5 +158,5 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     source: "facebook",
     confirmedAt: postedAt,
   });
-  return save("pinned", parsed, sightingId);
+  return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
 }
