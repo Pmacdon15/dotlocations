@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import path from "node:path";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SiteFooter } from "@/components/site-chrome";
 import { renderShell, textOf } from "../helpers/render-page";
 
 /*
@@ -65,7 +66,7 @@ afterEach(() => {
 describe("static shell", () => {
   it("finds the app's pages", () => {
     const routes = pages.map((p) => p.route);
-    for (const route of ["/", "/profile", "/privacy", "/terms"]) {
+    for (const route of ["/", "/faq", "/profile", "/privacy", "/terms"]) {
       expect(routes).toContain(route);
     }
   });
@@ -84,13 +85,29 @@ describe("static shell", () => {
     });
   });
 
-  it("keeps the home page's intro, map frame and FAQ in the shell", async () => {
+  it("keeps the home page's heading, map frame, and bottom instructions in the shell (without the FAQ)", async () => {
     const html = await shellOf(path.join(APP_DIR, "page.tsx"));
     const text = textOf(html);
     expect(text).toContain("DOT sightings across Alberta");
     expect(text).toContain("Current sightings"); // the explorer skeleton's heading
-    expect(text).toContain("About AB DOT Watch & FAQ");
+    expect(text).toContain("Red pins were reported or confirmed in the last 4 hours.");
+    expect(text.indexOf("Red pins were reported or confirmed in the last 4 hours.")).toBeGreaterThan(
+      text.indexOf("Current sightings"),
+    );
+    expect(text).not.toContain("About AB DOT Watch & FAQ");
     expect(html).toContain('aria-busy="true"');
+  });
+
+  it("renders the FAQ page in its static shell", async () => {
+    const html = await shellOf(path.join(APP_DIR, "faq/page.tsx"));
+    const text = textOf(html);
+    expect(text).toContain("About AB DOT Watch & FAQ");
+    expect(text).toContain("How long do Alberta DOT and CVSE sightings stay on the map?");
+  });
+
+  it("links to the FAQ page from the footer", async () => {
+    const html = await renderShell(<SiteFooter />);
+    expect(html).toContain('href="/faq"');
   });
 
   it("keeps the profile heading and stat labels in the shell, the values in a hole", async () => {

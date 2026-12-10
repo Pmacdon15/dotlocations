@@ -41,6 +41,9 @@ export function SiteFooter() {
           Information only. We don&apos;t condone avoiding inspections; drivers are responsible for stopping when
           directed and following all traffic laws.
         </span>
+        <Link href="/faq" className="hover:underline">
+          FAQ
+        </Link>
         <Link href="/terms" className="hover:underline">
           Terms of Service
         </Link>

@@ -1,4 +1,4 @@
-import { HOME_FAQS, SITE_ALTERNATE_NAMES, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { SITE_ALTERNATE_NAMES, SITE_DESCRIPTION, SITE_FAQS, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export type JsonLdObject = Record<string, unknown>;
 
@@ -87,19 +87,24 @@ export function buildHomeJsonLd(): JsonLdObject {
           },
         ],
       },
-      {
-        "@type": "FAQPage",
-        "@id": `${SITE_URL}/#faq`,
-        mainEntity: HOME_FAQS.map((item) => ({
-          "@type": "Question",
-          name: item.question,
-          acceptedAnswer: {
-            "@type": "Answer",
-            text: item.answer,
-          },
-        })),
-      },
     ],
+  };
+}
+
+export function buildFaqJsonLd(): JsonLdObject {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "@id": `${SITE_URL}/faq#faq`,
+    url: `${SITE_URL}/faq`,
+    mainEntity: SITE_FAQS.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
   };
 }
 
