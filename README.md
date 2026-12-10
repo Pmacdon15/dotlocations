@@ -1,6 +1,6 @@
-# Alberta DOT Locations
+# AB DOT Watch (Alberta DOT Locations)
 
-Live map of DOT / CVSE check locations across Alberta — https://dotlocations.patmac.ca
+Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
 
 - **Anyone can report**, signed in or not. Reports are anonymous. "Report a sighting near me" drops a
   draggable pin at your location; location sharing is optional — you can always tap the map instead.
@@ -11,6 +11,8 @@ Live map of DOT / CVSE check locations across Alberta — https://dotlocations.p
 - **Facebook ingestion**: a Vercel Workflow reads public groups hourly through the ScrapeCreators API, prefilters
   posts, parses new ones with Claude Haiku 5.5 on the Claude API, geocodes them inside Alberta and
   merges them into the same pins.
+
+- **SEO & AI crawler rate limiting**: canonical domain `https://abdotwatch.com`, XML sitemap (`/sitemap.xml`), wide-open `robots.txt` (`/robots.txt`), Open Graph / Twitter cards, Web App Manifest, and Schema.org JSON-LD. Known AI bots are allowed to crawl everything but rate-limited to **10 pulls per hour** (advised in `robots.txt` via `Crawl-delay: 360` + `Request-Rate: 10/1h` and enforced in `src/proxy.ts` with HTTP 429).
 
 ## Stack
 
@@ -48,7 +50,7 @@ bun run build    # production build
 
 ## Schema
 
-`db/schema.sql` — `sightings`, `reports`, `ingested_posts`, `sighting_moves`.
+`db/schema.sql` — `sightings`, `reports`, `ingested_posts`, `sighting_moves`, `ai_bot_rate_limits`.
 
 Schema changes go in `db/migrations/NNNN_name.sql` (safe to re-run) and are also
 folded into `db/schema.sql`. They are applied automatically: the production build

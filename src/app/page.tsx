@@ -1,9 +1,20 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { SightingsExplorer } from "@/components/sightings-explorer";
 import { ExplorerSkeleton } from "@/components/skeletons";
 import { getVisibleSightings } from "@/dal/sightings";
 import { withFallback } from "@/lib/fallback";
+import { buildHomeJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
+import { HOME_FAQS, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/site";
+
+export const metadata: Metadata = {
+  title: { absolute: SITE_TITLE },
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+};
+
+const homeJsonLd = serializeJsonLd(buildHomeJsonLd());
 
 async function loadSightings() {
   await connection();
@@ -17,6 +28,8 @@ export default function HomePage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: homeJsonLd }} />
+
       <h1 className="text-2xl font-semibold tracking-tight">DOT sightings across Alberta</h1>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
         Red pins were reported or confirmed in the last 4 hours. Grey pins haven&apos;t been
@@ -41,6 +54,23 @@ export default function HomePage() {
         </a>{" "}
         into Google My Maps or Google Earth.
       </p>
+
+      <section
+        aria-labelledby="faq-heading"
+        className="mt-10 border-t border-slate-200 pt-6 dark:border-slate-800"
+      >
+        <h2 id="faq-heading" className="text-lg font-semibold tracking-tight">
+          About AB DOT Watch &amp; FAQ
+        </h2>
+        <dl className="mt-4 space-y-4 text-sm">
+          {HOME_FAQS.map((item) => (
+            <div key={item.question}>
+              <dt className="font-medium text-slate-900 dark:text-slate-100">{item.question}</dt>
+              <dd className="mt-1 leading-6 text-slate-600 dark:text-slate-300">{item.answer}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
     </main>
   );
 }

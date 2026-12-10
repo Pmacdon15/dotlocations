@@ -5,12 +5,27 @@ import { authEnabled } from "@/lib/auth-config";
 import { getProfile } from "@/dal/profile";
 import { withFallback } from "@/lib/fallback";
 import { timeAgo } from "@/lib/lifecycle";
+import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
+import { buildPageMetadata } from "@/lib/site";
 
-export const metadata = { title: "Profile" };
+export const metadata = buildPageMetadata({
+  title: "Profile",
+  description:
+    "View your private AB DOT Watch reporting stats. Signing in is optional and all sighting reports remain anonymous on the map.",
+  path: "/profile",
+});
+
+const breadcrumbJsonLd = serializeJsonLd(
+  buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Profile", path: "/profile" },
+  ]),
+);
 
 export default function ProfilePage() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }} />
       <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
         Signing in is optional. It only keeps track of your own reports so you can see your stats.

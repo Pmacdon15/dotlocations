@@ -1,8 +1,24 @@
-export const metadata = { title: "Terms of Service" };
+import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
+import { buildPageMetadata } from "@/lib/site";
+
+export const metadata = buildPageMetadata({
+  title: "Terms of Service",
+  description:
+    "Terms of Service for AB DOT Watch (abdotwatch.com): anonymous community DOT & CVSE sighting reports, safe driving guidelines, and fair use.",
+  path: "/terms",
+});
+
+const breadcrumbJsonLd = serializeJsonLd(
+  buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Terms of Service", path: "/terms" },
+  ]),
+);
 
 export default function TermsPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 text-sm leading-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }} />
       <h1 className="text-2xl font-semibold tracking-tight">Terms of Service</h1>
       <p className="text-slate-500 dark:text-slate-400">Last updated December 9, 2026</p>
 

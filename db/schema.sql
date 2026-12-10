@@ -55,6 +55,14 @@ CREATE TABLE sighting_moves (
 CREATE INDEX sighting_moves_sighting_idx ON sighting_moves (sighting_id, created_at DESC);
 CREATE INDEX sighting_moves_client_idx ON sighting_moves (client_hash, created_at DESC);
 
+CREATE TABLE ai_bot_rate_limits (
+  bot_key text NOT NULL,
+  window_start timestamptz NOT NULL,
+  hits integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (bot_key, window_start)
+);
+CREATE INDEX ai_bot_rate_limits_window_idx ON ai_bot_rate_limits (window_start);
+
 -- Changes to an existing database go in db/migrations/ (numbered, idempotent),
 -- and are also folded into the CREATE statements above. Production builds apply
 -- them automatically (scripts/migrate.mjs) and record each one in the

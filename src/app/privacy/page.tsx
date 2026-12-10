@@ -1,8 +1,24 @@
-export const metadata = { title: "Privacy Policy" };
+import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
+import { buildPageMetadata } from "@/lib/site";
+
+export const metadata = buildPageMetadata({
+  title: "Privacy Policy",
+  description:
+    "How AB DOT Watch handles anonymous Alberta DOT sighting reports, hashed IP rate limiting, optional Clerk accounts, and public Facebook group posts.",
+  path: "/privacy",
+});
+
+const breadcrumbJsonLd = serializeJsonLd(
+  buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Privacy Policy", path: "/privacy" },
+  ]),
+);
 
 export default function PrivacyPage() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 space-y-4 px-4 py-6 text-sm leading-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }} />
       <h1 className="text-2xl font-semibold tracking-tight">Privacy Policy</h1>
       <p className="text-slate-500 dark:text-slate-400">Last updated December 9, 2026</p>
 
