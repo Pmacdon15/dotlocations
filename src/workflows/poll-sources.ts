@@ -88,6 +88,7 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const { mentionsAlbertaRoad } = await import("@/lib/ingest/prefilter");
   const { parsePost } = await import("@/lib/ingest/parse-post");
   const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
+  const { locatePost } = await import("@/lib/ingest/locate-post");
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { safeFacebookUrl } = await import("@/lib/ingest/scrapecreators");
@@ -134,7 +135,13 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
   const query =
     parsed.geocode_query ??
     [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
-  const place = query ? await geocodeInAlberta(query) : null;
+  // Opus reads direction and "just before" the way a person would; the
+  // geocoder is the fallback when it can't place the post or errors.
+  let place = await locatePost(post.text ?? "", parsed).catch((err) => {
+    console.warn(`[poll] ${sourceId}: locating post ${post.id} with Claude failed`, err);
+    return null;
+  });
+  place ??= query ? await geocodeInAlberta(query) : null;
   if (!place) return save("no_location", parsed);
 
   const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
@@ -150,5 +157,5 @@ async function processPost(sourceId: string, post: GroupPost): Promise<Outcome> 
     source: "facebook",
     confirmedAt: postedAt,
   });
-  return save("pinned", parsed, sightingId);
+  return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
 }
