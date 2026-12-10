@@ -1,5 +1,5 @@
 import { sleep } from "workflow";
-import { PLATFORM_LABELS, SOURCES, shouldPollSource, type Source } from "@/lib/ingest/sources";
+import { PLATFORM_LABELS, SOURCES, isAcceptedSighting, shouldPollSource, type Source } from "@/lib/ingest/sources";
 import type { SocialPost } from "@/lib/ingest/scrapecreators";
 import type { Place } from "@/lib/ingest/geocode";
 
@@ -187,7 +187,7 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   if (!shouldParsePost(post.text, source)) return save("prefiltered");
 
   const parsed = await parsePost(post.text ?? "", sourceContext);
-  if (!parsed.is_dot_sighting || parsed.confidence < 0.4) return save("not_sighting", parsed);
+  if (!isAcceptedSighting(parsed, source)) return save("not_sighting", parsed);
 
   const query =
     parsed.geocode_query ??

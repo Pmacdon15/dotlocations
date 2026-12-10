@@ -7,7 +7,7 @@ import { confirmStillThere, reportNotThere, reportSighting, type ActionResult } 
 import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
-import { MAIN_GROUP } from "@/lib/ingest/sources";
+import { enabledFacebookGroups } from "@/lib/ingest/sources";
 import { DIRECTIONS, distanceMeters, googleMapsUrl, isInAlberta, type Direction } from "@/lib/geo";
 import type { LocationSuggestion } from "@/lib/location-search";
 import { MOVE_RULES } from "@/lib/move-rules";
@@ -22,6 +22,8 @@ import {
 } from "@/lib/nearby";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { useNow } from "./use-now";
+
+const GROUPS = enabledFacebookGroups();
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
@@ -372,14 +374,19 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
             </div>
           ) : null}
         </div>
-        <a
-          href={MAIN_GROUP.groupUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sm text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
-        >
-          {MAIN_GROUP.name} on Facebook
-        </a>
+        <span className="flex flex-wrap gap-x-3 gap-y-1">
+          {GROUPS.map((g) => (
+            <a
+              key={g.id}
+              href={g.groupUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+            >
+              {g.name} on Facebook
+            </a>
+          ))}
+        </span>
       </div>
       {orderedSightings.length === 0 ? (
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">

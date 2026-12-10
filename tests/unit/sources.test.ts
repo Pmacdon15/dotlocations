@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_MIN_CONFIDENCE,
   MAIN_GROUP,
   SOURCES,
+  type Source,
+  enabledFacebookGroups,
+  enabledSources,
   facebookLinkFor,
+  isAcceptedSighting,
   shouldPollSource,
+  sourceById,
   sourceLinkFor,
 } from "@/lib/ingest/sources";
 
@@ -21,7 +27,7 @@ describe("SOURCES registry", () => {
   });
 
   it("includes both public Facebook groups and all four requested subreddits", () => {
-    const fbUrls = SOURCES.filter((s) => s.kind === "facebook-group").map((s) => s.groupUrl);
+    const fbUrls = enabledFacebookGroups().map((s) => s.groupUrl);
     expect(fbUrls).toEqual([
       "https://www.facebook.com/groups/976539117196331/",
       "https://www.facebook.com/groups/1431602617086496/",
@@ -96,5 +102,83 @@ describe("facebookLinkFor", () => {
   it("has no link for sightings that never came from Facebook", () => {
     expect(facebookLinkFor(null, null, null)).toBeNull();
     expect(facebookLinkFor("unknown-source", "1", null)).toBeNull();
+  });
+});
+
+describe("SOURCES config (per-source settings)", () => {
+  it("has unique ids", () => {
+    expect(new Set(SOURCES.map((s) => s.id)).size).toBe(SOURCES.length);
+  });
+
+  it("uses https Facebook group URLs ending in a slash, so post links resolve under them", () => {
+    for (const s of SOURCES) {
+      if (s.kind === "facebook-group") expect(s.groupUrl).toMatch(/^https:\/\/www\.facebook\.com\/groups\/\d+\/$/);
+    }
+  });
+
+  it("keeps sane per-source settings", () => {
+    for (const s of SOURCES) {
+      expect(s.postsPerPoll).toBeGreaterThan(0);
+      expect(s.postsPerPoll).toBeLessThanOrEqual(30);
+      const bar = s.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+      expect(bar).toBeGreaterThanOrEqual(0);
+      expect(bar).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("explains every disabled source", () => {
+    for (const s of SOURCES.filter((s) => !s.enabled)) expect(s.note).toBeTruthy();
+  });
+
+  it("keeps the private Facebook groups disabled", () => {
+    for (const id of ["fb-alberta-dot-photo-radar-watch", "fb-western-canada-dot-watch", "fb-southern-alberta-dot-sightings"]) {
+      expect(sourceById(id)?.enabled).toBe(false);
+    }
+  });
+
+  it("links people to both public Facebook groups", () => {
+    expect(enabledFacebookGroups().map((s) => s.id)).toEqual(["fb-alberta-dot-sting-locations", "fb-ask-the-dot"]);
+  });
+});
+
+describe("enabledSources and sourceById", () => {
+  const list: Source[] = [
+    { ...MAIN_GROUP, id: "a", enabled: true },
+    { ...MAIN_GROUP, id: "b", enabled: false },
+  ];
+  it("keeps only enabled sources", () => expect(enabledSources(list).map((s) => s.id)).toEqual(["a"]));
+  it("finds a source by id, disabled or not", () => {
+    expect(sourceById("b", list)?.id).toBe("b");
+    expect(sourceById("zzz", list)).toBeUndefined();
+    expect(sourceById(null, list)).toBeUndefined();
+  });
+  it("never polls a disabled source", () => {
+    for (const s of SOURCES.filter((s) => !s.enabled)) expect(shouldPollSource(s, 0)).toBe(false);
+  });
+});
+
+describe("facebookLinkFor with several groups", () => {
+  it("rebuilds post links under the post's own group", () => {
+    const ask = SOURCES.find((s) => s.id === "fb-ask-the-dot");
+    if (ask?.kind !== "facebook-group") throw new Error("Ask the D.O.T. missing");
+    expect(facebookLinkFor(ask.id, "77", null)).toEqual({ href: `${ask.groupUrl}posts/77/`, kind: "post" });
+    expect(facebookLinkFor(ask.id, null, null)).toEqual({ href: ask.groupUrl, kind: "group" });
+  });
+});
+
+describe("isAcceptedSighting", () => {
+  const strict = { minConfidence: 0.6 };
+  it("rejects anything the parser says isn't a sighting", () =>
+    expect(isAcceptedSighting({ is_dot_sighting: false, confidence: 1 }, strict)).toBe(false));
+  it("applies the source's own bar", () => {
+    expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.5 }, strict)).toBe(false);
+    expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.6 }, strict)).toBe(true);
+  });
+  it("uses the default bar for an unknown source or one without its own", () => {
+    expect(isAcceptedSighting({ is_dot_sighting: true, confidence: DEFAULT_MIN_CONFIDENCE }, undefined)).toBe(true);
+    expect(isAcceptedSighting({ is_dot_sighting: true, confidence: 0.39 }, MAIN_GROUP)).toBe(false);
+  });
+  it("holds Ask the D.O.T. to a stricter bar than the sightings group", () => {
+    expect(sourceById("fb-ask-the-dot")?.minConfidence).toBeGreaterThan(MAIN_GROUP.minConfidence ?? DEFAULT_MIN_CONFIDENCE);
   });
 });

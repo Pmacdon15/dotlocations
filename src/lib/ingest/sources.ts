@@ -5,7 +5,9 @@
  * All sources are read through the ScrapeCreators API (`SCRAPECREATORS_API_KEY`),
  * which only reaches public content. Private Facebook groups from the spec
  * (Alberta D.O.T and Photo Radar Watch ~8,000; Western Canada D.o.t Watch ~6,000;
- * Southern Alberta DOT Sightings ~864) cannot be scraped this way.
+ * Southern Alberta DOT Sightings ~864) cannot be scraped this way, so they
+ * are listed but disabled: flipping `enabled` on one would only spend credits
+ * on failed requests.
  */
 export type SourcePlatform =
   | "facebook"
@@ -49,8 +51,19 @@ type SourceBase = {
    * named Alberta road before calling Claude.
    */
   requireAlbertaContext?: boolean;
+  /**
+   * The lowest parser confidence that still counts as a sighting (default
+   * `DEFAULT_MIN_CONFIDENCE`). Q&A groups get a higher bar so questions like
+   * "is the Balzac scale open?" stay off the map.
+   */
+  minConfidence?: number;
   enabled: boolean;
+  /** Why a source is disabled, for whoever reads this list next. */
+  note?: string;
 };
+
+/** The bar for sources that are mostly sighting reports. */
+export const DEFAULT_MIN_CONFIDENCE = 0.4;
 
 export type FacebookGroupSource = SourceBase & {
   platform: "facebook";
@@ -217,9 +230,43 @@ export const SOURCES: Source[] = [
     platform: "facebook",
     kind: "facebook-group",
     groupUrl: "https://www.facebook.com/groups/1431602617086496/",
+    // Mostly questions, so fewer posts per poll and a stricter bar.
     postsPerPoll: 5,
     everyPolls: 2,
+    minConfidence: 0.6,
     enabled: true,
+  },
+
+  // Facebook (private — ScrapeCreators can't read these)
+  {
+    id: "fb-alberta-dot-photo-radar-watch",
+    name: "Alberta D.O.T and Photo Radar Watch",
+    platform: "facebook",
+    kind: "facebook-group",
+    groupUrl: "https://www.facebook.com/groups/1915778425415252/",
+    postsPerPoll: 10,
+    enabled: false,
+    note: "Private group; ScrapeCreators can't read it.",
+  },
+  {
+    id: "fb-western-canada-dot-watch",
+    name: "Western Canada D.o.t Watch",
+    platform: "facebook",
+    kind: "facebook-group",
+    groupUrl: "https://www.facebook.com/groups/1440970612815637/",
+    postsPerPoll: 10,
+    enabled: false,
+    note: "Private group; ScrapeCreators can't read it.",
+  },
+  {
+    id: "fb-southern-alberta-dot-sightings",
+    name: "Southern Alberta DOT Sightings",
+    platform: "facebook",
+    kind: "facebook-group",
+    groupUrl: "https://www.facebook.com/groups/1298203218568390/",
+    postsPerPoll: 10,
+    enabled: false,
+    note: "Private group; ScrapeCreators can't read it.",
   },
 
   // Instagram (lower signal)
@@ -354,6 +401,31 @@ export const SOURCES: Source[] = [
   },
 ];
 
+/** The sources the poller reads. */
+export function enabledSources(sources: Source[] = SOURCES): Source[] {
+  return sources.filter((s) => s.enabled);
+}
+
+/** The enabled public Facebook groups, for linking people to them. */
+export function enabledFacebookGroups(sources: Source[] = SOURCES): FacebookGroupSource[] {
+  return enabledSources(sources).filter((s): s is FacebookGroupSource => s.kind === "facebook-group");
+}
+
+export function sourceById(id: string | null | undefined, sources: Source[] = SOURCES): Source | undefined {
+  return id ? sources.find((s) => s.id === id) : undefined;
+}
+
+/**
+ * Whether a parsed post goes on the map for this source. An unknown source
+ * gets the default bar.
+ */
+export function isAcceptedSighting(
+  parsed: { is_dot_sighting: boolean; confidence: number },
+  source: Pick<SourceBase, "minConfidence"> | undefined,
+): boolean {
+  return parsed.is_dot_sighting && parsed.confidence >= (source?.minConfidence ?? DEFAULT_MIN_CONFIDENCE);
+}
+
 /** True when `source` should be polled on the 0-based `pollIndex` hourly tick. */
 export function shouldPollSource(source: Source, pollIndex: number): boolean {
   if (!source.enabled) return false;
@@ -378,7 +450,7 @@ export function sourceLinkFor(
   postId: string | null,
   postUrl: string | null,
 ): SourceLink | null {
-  const source = SOURCES.find((s) => s.id === sourceId);
+  const source = sourceById(sourceId);
   if (postUrl) {
     const platform = source?.platform ?? inferPlatformFromUrl(postUrl) ?? "facebook";
     return {
