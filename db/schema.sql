@@ -53,4 +53,6 @@ CREATE INDEX sighting_moves_sighting_idx ON sighting_moves (sighting_id, created
 CREATE INDEX sighting_moves_client_idx ON sighting_moves (client_hash, created_at DESC);
 
 -- Changes to an existing database go in db/migrations/ (numbered, idempotent),
--- and are also folded into the CREATE statements above.
+-- and are also folded into the CREATE statements above. Production builds apply
+-- them automatically (scripts/migrate.mjs) and record each one in the
+-- schema_migrations table, which that script creates.
