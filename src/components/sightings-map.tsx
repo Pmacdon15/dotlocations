@@ -15,7 +15,6 @@ import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import { ALBERTA_BOUNDS, ALBERTA_CENTER, googleMapsUrl } from "@/lib/geo";
 import { notThereText, timeAgo, type SightingState } from "@/lib/lifecycle";
-import { CrosshairIcon } from "./location-search";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -461,6 +460,16 @@ function DraftPin() {
         strokeWidth="2"
       />
       <circle cx="18" cy="18" r="6" fill="white" />
+    </svg>
+  );
+}
+
+function CrosshairIcon({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+      <circle cx="12" cy="12" r="3" />
+      <circle cx="12" cy="12" r="7" />
+      <path strokeLinecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
     </svg>
   );
 }

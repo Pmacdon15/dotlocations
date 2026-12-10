@@ -238,8 +238,6 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
         sightings={visible}
         now={now}
         bias={userCoords}
-        locating={locatingFocus}
-        onLocateMe={locateMe}
         onSelectPlace={selectPlace}
         onSelectSighting={(s) => showOnMap(s.id)}
       />
