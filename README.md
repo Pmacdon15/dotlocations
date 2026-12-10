@@ -107,7 +107,7 @@ interactive map. Everything else is optional and turns on automatically once its
    - Under **Application restrictions**, select **Websites (HTTP referrers)** and allow your domains (e.g.
      `http://localhost:3000/*` for local development and `https://your-domain.com/*` for production).
    - Under **API restrictions**, restrict the key to **Maps JavaScript API**.
-5. *(Recommended for production)* To use custom/draggable Advanced Markers without `DEMO_MAP_ID`, open
+5. _(Recommended for production)_ To use custom/draggable Advanced Markers without `DEMO_MAP_ID`, open
    **Google Maps Platform → Map Management → Create Map ID**, choose **JavaScript** and **Vector**, and paste the
    generated Map ID into `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`.
 
@@ -129,6 +129,7 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 ### 5. Cron & rate-limit secrets (`CRON_SECRET`, `RATE_LIMIT_SALT`) — optional
 
 - Generate a random token for `CRON_SECRET`:
+
   ```bash
   openssl rand -hex 32
   ```
@@ -151,16 +152,16 @@ Sign-in and profile stats are completely optional — leave these unset to run i
 
 ## Environment variables reference
 
-| Name | Where it comes from | Needed for |
-| --- | --- | --- |
-| `DATABASE_URL` | Neon Postgres connection string | everything |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud Console (**Maps JavaScript API**, HTTP-referrer restricted) | the interactive map (without it, only "report at my location" works) |
-| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | Google Cloud Console → Map Management (JavaScript, Vector) | draggable / custom markers in production (falls back to `DEMO_MAP_ID`) |
-| `CRON_SECRET` | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll` |
-| `ANTHROPIC_API_KEY` | Claude Console (`platform.claude.com`) | parsing & placing social posts (polls are skipped until set) |
-| `SCRAPECREATORS_API_KEY` | `scrapecreators.com` dashboard | social ingestion across Facebook, Reddit, X, Instagram, Threads, Bluesky, and TikTok (polls are skipped until set) |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations) | sign-in / profile stats (off until set) |
-| `RATE_LIMIT_SALT` | optional random string | hashing IPs for rate limits (falls back to `CRON_SECRET`) |
+| Name                                                    | Where it comes from                                                        | Needed for                                                                                                         |
+| ------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                          | Neon Postgres connection string                                            | everything                                                                                                         |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                       | Google Cloud Console (**Maps JavaScript API**, HTTP-referrer restricted)   | the interactive map (without it, only "report at my location" works)                                               |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`                        | Google Cloud Console → Map Management (JavaScript, Vector)                 | draggable / custom markers in production (falls back to `DEMO_MAP_ID`)                                             |
+| `CRON_SECRET`                                           | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll`                                                                                                   |
+| `ANTHROPIC_API_KEY`                                     | Claude Console (`platform.claude.com`)                                     | parsing & placing social posts (polls are skipped until set)                                                       |
+| `SCRAPECREATORS_API_KEY`                                | `scrapecreators.com` dashboard                                             | social ingestion across Facebook, Reddit, X, Instagram, Threads, Bluesky, and TikTok (polls are skipped until set) |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations)                              | sign-in / profile stats (off until set)                                                                            |
+| `RATE_LIMIT_SALT`                                       | optional random string                                                     | hashing IPs for rate limits (falls back to `CRON_SECRET`)                                                          |
 
 ## Polling
 
@@ -174,12 +175,23 @@ so nothing is parsed twice.
 
 ```bash
 bun dev           # local dev
-bun run test      # unit tests
-bun run typecheck # TypeScript check
-bun run lint      # ESLint
-bun run migrate   # apply db/migrations/*.sql manually
-bun run build     # production build
+bun run test             # unit + integration tests
+bun run test:unit        # tests/unit only
+bun run test:integration # tests/integration only (route handlers, external calls mocked)
+bun run test:coverage    # all tests with a coverage report in coverage/
+bun run typecheck        # next typegen + TypeScript check
+bun run lint             # ESLint
+bun run check            # Biome lint + format check
+bun run format           # apply Biome's safe fixes
+bun run migrate          # apply db/migrations/*.sql manually
+bun run build            # production build
 ```
+
+CI (`.github/workflows/ci.yml`) runs Biome, ESLint, a dependency audit, the type
+check, unit and integration tests and a merged coverage report as parallel jobs on
+every PR. Biome's safe fixes are committed back to the PR branch automatically; set
+an `AUTOFIX_TOKEN` secret (fine-grained PAT, contents read/write) so the checks
+re-run on that fix commit.
 
 ## Schema
 

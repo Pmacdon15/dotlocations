@@ -1,0 +1,311 @@
+name: CI
+
+# Every check runs as its own parallel job:
+#   Biome            lint + format; safe fixes are committed back to the PR branch
+#   ESLint           Next.js rules (react-hooks, core-web-vitals)
+#   Dependency audit fails on high/critical advisories
+#   Type check       next typegen + tsc
+#   Unit / Integration tests, then a merged Coverage report
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Advisories are published without any change here, so audit main weekly too.
+  schedule:
+    - cron: "17 14 * * 1"
+  # Lets you re-run the checks (and the Biome fixer) by hand from the Actions tab.
+  workflow_dispatch:
+
+# Each job asks for what it needs; nothing gets write access by default.
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  # ---------------------------------------------------------------- Biome ---
+  # Three jobs so that code chosen by the PR never runs next to a credential that can write:
+  #   biome-fix   runs the PR's code with a read-only token and no secrets, and hands its
+  #               fixes on as a patch artifact.
+  #   biome-push  runs nothing from the PR: on a fresh runner it applies that patch and
+  #               pushes it. It is the only place the write token exists.
+  #   biome       reports the result under one stable check name.
+  biome-fix:
+    name: Biome fixes
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR's head commit itself (not the merge commit), so the patch applies to it.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          # Keep the token out of .git/config, where the PR's code could read it.
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      # Biome's binary comes from an optional platform package, not a script.
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      # Formats, lints and organizes imports, applying safe fixes only.
+      - run: bunx biome check --write .
+
+      - name: Save fixes as a patch
+        id: diff
+        run: |
+          git diff --binary > "$RUNNER_TEMP/biome.patch"
+          if [ -s "$RUNNER_TEMP/biome.patch" ]; then
+            echo "Biome changed these files:"
+            git diff --stat
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Biome changes."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.diff.outputs.changed == 'true' }}
+        with:
+          name: biome-fixes
+          path: ${{ runner.temp }}/biome.patch
+          retention-days: 1
+
+      # Runs on the fixed tree, so it fails only on what Biome can't fix itself.
+      - run: bunx biome ci .
+
+  biome-push:
+    name: Push Biome fixes
+    needs: biome-fix
+    # Same-repository PRs, and manual runs on a branch other than main. A fork's branch
+    # can't be pushed to, so fork PRs that need fixes fail in the Biome job instead.
+    if: >-
+      ${{ !cancelled() && needs.biome-fix.outputs.changed == 'true' && (
+        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+        (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != 'main')
+      ) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # Nothing from the PR is installed or run here: only git, on files the patch touches.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: biome-fixes
+          path: ${{ runner.temp }}/biome-fixes
+      - name: Apply fixes
+        env:
+          PATCH: ${{ runner.temp }}/biome-fixes/biome.patch
+        run: |
+          # The patch was made where the PR's code ran, so don't let it touch CI config.
+          if git apply --numstat "$PATCH" | cut -f3- | grep -E '(^|[ {])\.github/'; then
+            echo "::error::The Biome patch changes files under .github/; refusing to push it."
+            exit 1
+          fi
+          git apply --index "$PATCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git commit -m "style: apply Biome format and lint fixes"
+      - name: Push fixes
+        env:
+          # Pushes made with the default token don't trigger other workflows, so checks
+          # would not re-run on the fix commit. Set an AUTOFIX_TOKEN secret (a fine-grained
+          # PAT for this repository with contents read and write) to have them run; without
+          # it this falls back to the default token.
+          TOKEN: ${{ secrets.AUTOFIX_TOKEN || github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          # The token goes only to this one git command, as a header (never in the remote URL
+          # or the git config, and never echoed). A plain push, so it fails rather than
+          # overwrite commits pushed to the branch since the fix job checked it out.
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push origin "HEAD:refs/heads/$BRANCH"
+
+  biome:
+    name: Biome
+    needs: [biome-fix, biome-push]
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          FIX_RESULT: ${{ needs.biome-fix.result }}
+          CHANGED: ${{ needs.biome-fix.outputs.changed }}
+          PUSH_RESULT: ${{ needs.biome-push.result }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$FIX_RESULT" != "success" ]; then
+            echo "::error::Biome found problems it can't fix (or the Biome fixes job failed); see that job's log."
+            exit 1
+          fi
+          if [ "$CHANGED" = "true" ] && [ "$PUSH_RESULT" != "success" ]; then
+            echo "::error::Files need Biome fixes that weren't pushed. Run 'bun run format' and commit the result."
+            exit 1
+          fi
+          echo "Biome is happy."
+
+  # --------------------------------------------------------------- ESLint ---
+  eslint:
+    name: ESLint
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+
+  # ----------------------------------------------------- Dependency audit ---
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      # Also fails if bun.lock is out of date with package.json, so the audit sees what ships.
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      # Lists every advisory, low and moderate included, without failing the job.
+      - name: List all advisories
+        run: bun audit || echo "::warning title=bun audit::Advisories found; see the List all advisories step log."
+
+      # Fails only on high or critical advisories. To accept one that can't be fixed yet,
+      # add --ignore=GHSA-xxxx-xxxx-xxxx here with a comment saying why.
+      - name: Fail on high or critical advisories
+        run: bun audit --audit-level=high
+
+  # ----------------------------------------------------------- Type check ---
+  typecheck:
+    name: Type check
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # `next typegen` writes the route types (LayoutProps, PageProps) tsc needs.
+      - run: bun run typecheck
+
+  # ---------------------------------------------------------------- Tests ---
+  # Each vitest project runs as its own job and saves a blob report with its coverage;
+  # the Coverage job merges them into one report.
+  tests:
+    name: ${{ matrix.name }}
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: unit
+            name: Unit tests
+          - project: integration
+            name: Integration tests
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: >-
+          bunx vitest run --project ${{ matrix.project }} --coverage
+          --reporter=default --reporter=blob
+          --outputFile.blob=.vitest-reports/blob-${{ matrix.project }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-${{ matrix.project }}
+          path: .vitest-reports/
+          include-hidden-files: true
+          retention-days: 1
+
+  coverage:
+    name: Coverage
+    needs: tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-*
+          path: .vitest-reports
+          merge-multiple: true
+      - run: >-
+          bunx vitest --merge-reports=.vitest-reports --coverage
+          --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=html
+      - name: Write the coverage summary
+        run: |
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            const row = (k) => `| ${k} | ${t[k].pct}% | ${t[k].covered} / ${t[k].total} |`;
+            console.log(["## Coverage", "", "| Metric | % | Covered |", "| --- | --- | --- |",
+              ...["lines", "statements", "functions", "branches"].map(row)].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
