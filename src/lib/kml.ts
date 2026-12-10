@@ -40,7 +40,7 @@ export function buildKml(sightings: KmlSighting[], now: number): string {
   <Document>
     <name>Alberta DOT Locations</name>
     <Style id="active"><IconStyle><color>ff2626dc</color></IconStyle></Style>
-    <Style id="unconfirmed"><IconStyle><color>80b8a394</color></IconStyle></Style>
+    <Style id="unconfirmed"><IconStyle><color>e6695547</color></IconStyle></Style>
 ${placemarks}
   </Document>
 </kml>

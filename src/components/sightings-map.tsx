@@ -342,6 +342,7 @@ export default function SightingsMap({
             <AdvancedMarker
               key={s.id}
               position={{ lat: s.lat, lng: s.lng }}
+              zIndex={active ? 2 : 1}
               title={s.label || s.road || "Reported location"}
               anchorLeft="-50%"
               anchorTop="-50%"
@@ -354,7 +355,7 @@ export default function SightingsMap({
                 className={`block rounded-full border-2 ${beingMoved ? "opacity-40" : ""} ${
                   active
                     ? "h-5 w-5 border-red-800 bg-red-600/85"
-                    : "h-4 w-4 border-dashed border-slate-500 bg-slate-400/50"
+                    : "h-4.5 w-4.5 border-dashed border-slate-900 bg-slate-600/90 shadow-md ring-2 ring-white/90 dark:border-slate-100 dark:bg-slate-400/90 dark:ring-slate-950/90"
                 }`}
               />
             </AdvancedMarker>

@@ -284,7 +284,9 @@ export function LocationSearch({ sightings, now, bias, onSelectPlace, onSelectSi
                     >
                       <span
                         className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
-                          s.state === "active" ? "bg-red-600" : "bg-slate-400"
+                          s.state === "active"
+                            ? "bg-red-600"
+                            : "border border-slate-800 bg-slate-500 dark:border-slate-100 dark:bg-slate-400"
                         }`}
                         aria-hidden="true"
                       />
