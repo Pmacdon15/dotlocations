@@ -160,15 +160,19 @@ function PatternGrid({ pattern, now }: { pattern: ScalePattern; now: number }) {
   );
 }
 
-/** A small weigh-scale glyph for map markers and the list. */
+/** A highway truck weigh-scale glyph (semi-truck on a weighbridge) for map markers. */
 export function ScaleIcon({ className }: { className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className={className}>
       <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M12 4v16M7 20h10M5 8h14M5 8l-3 6a3 3 0 0 0 6 0zM19 8l-3 6a3 3 0 0 0 6 0z"
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M2 4.7A1.2 1.2 0 0 1 3.2 3.5h9.6A1.2 1.2 0 0 1 14 4.7v6.8h1V6.9c0-.55.45-1 1-1h2.4c.47 0 .91.24 1.16.64l1.86 2.98c.25.4.38.86.38 1.33v1.65c0 .55-.45 1-1 1h-.6a2.65 2.65 0 0 0-5.1 0H9.05a2.65 2.65 0 0 0-5.1 0H3a1 1 0 0 1-1-1V4.7Zm14.5 2.6v2.4h3.15l-1.35-2.16a.5.5 0 0 0-.42-.24H16.5Z"
       />
+      <circle cx="6.5" cy="14" r="1.9" />
+      <circle cx="17.65" cy="14" r="1.9" />
+      <rect x="1.5" y="17.3" width="21" height="2" rx="1" />
+      <path d="M12 19.1 8.4 22.8h7.2L12 19.1Z" />
     </svg>
   );
 }
