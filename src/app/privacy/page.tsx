@@ -66,6 +66,14 @@ export default function PrivacyPage() {
         reported spot is saved.
       </p>
 
+      <h2 className="text-lg font-semibold">Push notifications (optional)</h2>
+      <p>
+        If you turn on radius alerts, we store your browser&apos;s Web Push subscription (endpoint and encryption keys),
+        your chosen alert center point and radius in Alberta, and whether you opted in to weigh-scale alerts. If you are
+        signed in with Clerk, your account ID is also linked so you can view or remove your devices on your profile.
+        Turning off alerts or removing a device deletes that subscription immediately.
+      </p>
+
       <h2 className="text-lg font-semibold">Retention</h2>
       <p>
         Sightings disappear from the map after 12 hours. Older records may be kept to remove duplicates and compute

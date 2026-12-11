@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "@/lib/db";
 import { ACTIVE_FOR_MS } from "@/lib/lifecycle";
+import { getUserPushSubscriptions } from "@/lib/push";
 
 export type UserStats = { reports: number; daysActive: number; lastReportAt: string | null };
 
@@ -30,6 +31,9 @@ export function contributorStatus(stats: UserStats, now: number): string {
 }
 
 export async function getProfile(userId: string) {
-  const stats = await getUserStats(userId);
-  return { stats, status: contributorStatus(stats, Date.now()) };
+  const [stats, pushDevices] = await Promise.all([
+    getUserStats(userId),
+    getUserPushSubscriptions(userId).catch(() => []),
+  ]);
+  return { stats, status: contributorStatus(stats, Date.now()), pushDevices };
 }

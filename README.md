@@ -61,6 +61,11 @@ SCRAPECREATORS_API_KEY=""
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=""
 CLERK_SECRET_KEY=""
 
+# Optional — radius-based Web Push alerts (generate with `bunx web-push generate-vapid-keys`)
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=""
+VAPID_PRIVATE_KEY=""
+VAPID_SUBJECT="https://abdotwatch.com"
+
 # Optional — salt for hashing IPs for rate limiting (falls back to CRON_SECRET)
 RATE_LIMIT_SALT=""
 ```
@@ -163,7 +168,9 @@ Sign-in and profile stats are completely optional — leave these unset to run i
 | `CRON_SECRET`                                           | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll`                                                                                                   |
 | `ANTHROPIC_API_KEY`                                     | Claude Console (`platform.claude.com`)                                     | parsing & placing social posts (polls are skipped until set)                                                       |
 | `SCRAPECREATORS_API_KEY`                                | `scrapecreators.com` dashboard                                             | social ingestion across Facebook, Reddit, X, Instagram, Threads, Bluesky, and TikTok (polls are skipped until set) |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations)                              | sign-in / profile stats (off until set)                                                                            |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations)                              | sign-in / profile stats & alert device management (off until set)                                                  |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`     | `bunx web-push generate-vapid-keys`                                        | radius-based Web Push notifications (off until set)                                                                |
+| `VAPID_SUBJECT`                                         | `https://abdotwatch.com` or `mailto:...`                                   | Web Push VAPID contact identifier (defaults to site URL)                                                           |
 | `RATE_LIMIT_SALT`                                       | optional random string                                                     | hashing IPs for rate limits (falls back to `CRON_SECRET`)                                                          |
 
 ## Polling
@@ -172,7 +179,9 @@ Sign-in and profile stats are completely optional — leave these unset to run i
 enabled sources in `src/lib/ingest/sources.ts` on their configured cadences (`everyPolls`: hourly for primary
 Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads; every 4 h
 for TikTok), then sleeps an hour, 24 times. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
-so nothing is parsed twice.
+so nothing is parsed twice. Whenever a scan pins a sighting or detects an open weigh scale (or a visitor
+submits one manually), everyone with an enabled push subscription whose radius covers that location receives
+a Web Push alert (deduped via `push_deliveries`).
 
 ## Scripts
 
@@ -200,7 +209,7 @@ re-run on that fix commit.
 
 ## Schema
 
-`db/schema.sql` — `sightings`, `reports`, `ingested_posts`, `sighting_moves`, `ai_bot_rate_limits`.
+`db/schema.sql` — `sightings`, `reports`, `ingested_posts`, `sighting_moves`, `scale_reports`, `scale_moves`, `ai_bot_rate_limits`, `push_subscriptions`, `push_deliveries`.
 
 Schema changes go in `db/migrations/NNNN_name.sql` (safe to re-run) and are also
 folded into `db/schema.sql`. They are applied automatically: the production build
