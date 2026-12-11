@@ -1,4 +1,5 @@
 import type { Sighting } from "@/dal/sightings";
+import { distanceMeters } from "@/lib/geo";
 import type { SourceLink } from "@/lib/ingest/sources";
 import { type SightingState, sightingState } from "@/lib/lifecycle";
 
@@ -415,4 +416,99 @@ export function timeBeforeSnapshot(date: string | Date, atMs: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return rest ? `${hours} h ${rest} min earlier` : `${hours} h earlier`;
+}
+
+/** The heat map always covers the last 30 days. */
+export const HEATMAP_RANGE: HistoryRangeKey = "30d";
+
+/** Sightings closer than this are merged into one hotspot in the busiest-spots list. */
+export const HOTSPOT_RADIUS_M = 1500;
+
+export type HeatPoint = {
+  id: string;
+  lat: number;
+  lng: number;
+  /** Reports (first sighting plus confirmations) made inside the window. */
+  weight: number;
+  label: string | null;
+  road: string | null;
+  direction: string | null;
+  lastReportedAt: string;
+};
+
+export type Hotspot = {
+  lat: number;
+  lng: number;
+  /** Total reports across every sighting merged into this spot. */
+  reports: number;
+  /** How many separate sightings were merged into this spot. */
+  sightings: number;
+  label: string | null;
+  road: string | null;
+  direction: string | null;
+  lastReportedAt: string;
+};
+
+/**
+ * One weighted point per sighting, counting only the reports made inside
+ * `[startMs, endMs]`. Sightings with no report in the window are left out.
+ */
+export function buildHeatPoints(history: readonly HistoricalSighting[], startMs: number, endMs: number): HeatPoint[] {
+  const out: HeatPoint[] = [];
+  for (const item of history) {
+    const times =
+      item.confirmations.length > 0
+        ? item.confirmations.map((iso) => new Date(iso).getTime())
+        : [new Date(item.firstReportedAt).getTime()];
+    let weight = 0;
+    let lastMs = Number.NEGATIVE_INFINITY;
+    for (const t of times) {
+      if (!Number.isFinite(t) || t < startMs || t > endMs) continue;
+      weight++;
+      if (t > lastMs) lastMs = t;
+    }
+    if (weight === 0) continue;
+    out.push({
+      id: item.id,
+      lat: item.lat,
+      lng: item.lng,
+      weight,
+      label: item.label,
+      road: item.road,
+      direction: item.direction,
+      lastReportedAt: new Date(lastMs).toISOString(),
+    });
+  }
+  return out;
+}
+
+/**
+ * Groups nearby heat points into hotspots (heaviest first) and returns the
+ * busiest ones. Each hotspot takes its name and position from its heaviest
+ * sighting, so the list matches the hottest spot on the map.
+ */
+export function rankHotspots(points: readonly HeatPoint[], radiusM = HOTSPOT_RADIUS_M, limit = 10): Hotspot[] {
+  const sorted = [...points].sort((a, b) => b.weight - a.weight || b.lastReportedAt.localeCompare(a.lastReportedAt));
+  const spots: Hotspot[] = [];
+  for (const p of sorted) {
+    const near = spots.find((s) => distanceMeters(s, p) <= radiusM);
+    if (near) {
+      near.reports += p.weight;
+      near.sightings++;
+      if (p.lastReportedAt > near.lastReportedAt) near.lastReportedAt = p.lastReportedAt;
+      continue;
+    }
+    spots.push({
+      lat: p.lat,
+      lng: p.lng,
+      reports: p.weight,
+      sightings: 1,
+      label: p.label,
+      road: p.road,
+      direction: p.direction,
+      lastReportedAt: p.lastReportedAt,
+    });
+  }
+  spots.sort((a, b) => b.reports - a.reports || b.lastReportedAt.localeCompare(a.lastReportedAt));
+  return spots.slice(0, Math.max(0, limit));
 }

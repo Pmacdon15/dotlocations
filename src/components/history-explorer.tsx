@@ -7,17 +7,21 @@ import { distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
 import {
   albertaDateString,
   buildActivityBuckets,
+  buildHeatPoints,
   clampDateToMax,
   computeHistoryWindow,
   formatAlbertaAxisTick,
   formatAlbertaDate,
   formatAlbertaDateTime,
   formatAlbertaTime,
+  HEATMAP_RANGE,
   HISTORY_RANGES,
   type HistoricalSighting,
   type HistoryBounds,
   type HistoryRangeKey,
+  type Hotspot,
   isValidDateString,
+  rankHotspots,
   shiftDateString,
   sightingsAtTime,
   stepForTimestamp,
@@ -34,6 +38,7 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
+import { HEAT_LEGEND_GRADIENT } from "./heatmap-overlay";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import type { Draft, FocusSpot, Selection } from "./sightings-explorer";
 
@@ -52,6 +57,9 @@ export type InitialHistoryPayload = {
 };
 
 type JumpStrategy = "end" | "preserve" | "peak-or-midday";
+type HistoryView = "timeline" | "heatmap";
+
+type WindowLoad = { items: HistoricalSighting[]; degraded: boolean };
 
 const PLAYBACK_INTERVAL_MS = 450;
 const BUCKET_COUNT = 48;
@@ -96,8 +104,14 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
   const [nearbyRadiusKm, setNearbyRadiusKm] = useState<NearbyRadiusKm>(DEFAULT_NEARBY_RADIUS_KM);
   const [sortBy, setSortBy] = useState<"nearest" | "recent">("nearest");
 
+  const [view, setView] = useState<HistoryView>("timeline");
+  const [heatHistory, setHeatHistory] = useState<HistoricalSighting[] | null>(null);
+  const [heatLoading, setHeatLoading] = useState(false);
+  const [heatFailed, setHeatFailed] = useState(false);
+
   const mapRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const heatAbortRef = useRef<AbortController | null>(null);
   const cacheRef = useRef<Map<string, HistoricalSighting[]>>(
     new Map([
       [
@@ -110,7 +124,13 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     ]),
   );
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      heatAbortRef.current?.abort();
+    },
+    [],
+  );
 
   const window = useMemo(() => computeHistoryWindow(range, endDate, initial.nowMs), [range, endDate, initial.nowMs]);
   const clampedStep = Math.min(step, window.stepCount);
@@ -182,6 +202,79 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     return annotated;
   }, [snapshot, focusSpot, sortBy]);
 
+  const heatWindow = useMemo(
+    () => computeHistoryWindow(HEATMAP_RANGE, todayDate, initial.nowMs),
+    [todayDate, initial.nowMs],
+  );
+  const heatPoints = useMemo(
+    () => (heatHistory ? buildHeatPoints(heatHistory, heatWindow.startMs, heatWindow.endMs) : []),
+    [heatHistory, heatWindow.startMs, heatWindow.endMs],
+  );
+  const hotspots = useMemo(() => rankHotspots(heatPoints), [heatPoints]);
+  const heatReportCount = useMemo(() => heatPoints.reduce((sum, p) => sum + p.weight, 0), [heatPoints]);
+
+  /** Fetches one window from the history API, reusing earlier successful loads. */
+  async function fetchWindow(fromIso: string, toIso: string, signal: AbortSignal): Promise<WindowLoad> {
+    const key = windowCacheKey(fromIso, toIso);
+    const cached = cacheRef.current.get(key);
+    if (cached) return { items: cached, degraded: false };
+    const params = new URLSearchParams({ from: fromIso, to: toIso });
+    const res = await fetch(`/api/sightings/history?${params.toString()}`, { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = (await res.json()) as { sightings: HistoricalSighting[]; degraded?: boolean };
+    const items = Array.isArray(body.sightings) ? body.sightings : [];
+    if (!body.degraded) cacheRef.current.set(key, items);
+    return { items, degraded: Boolean(body.degraded) };
+  }
+
+  async function showHeatmap() {
+    setView("heatmap");
+    setPlaying(false);
+    setSelected(null);
+    if (heatHistory && !heatFailed) return;
+
+    heatAbortRef.current?.abort();
+    const controller = new AbortController();
+    heatAbortRef.current = controller;
+    setHeatLoading(true);
+    try {
+      const { items, degraded } = await fetchWindow(
+        new Date(heatWindow.startMs).toISOString(),
+        new Date(quantizeMinuteMs(heatWindow.endMs)).toISOString(),
+        controller.signal,
+      );
+      setHeatHistory(items);
+      setHeatFailed(degraded);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      console.error("[history] failed to load heat map", error);
+      setHeatFailed(true);
+    } finally {
+      if (!controller.signal.aborted) setHeatLoading(false);
+    }
+  }
+
+  function changeView(next: HistoryView) {
+    if (next === view) return;
+    if (next === "heatmap") {
+      void showHeatmap();
+    } else {
+      setView("timeline");
+    }
+  }
+
+  function focusHotspot(spot: Hotspot) {
+    setFocusSpot((prev) => ({
+      lat: spot.lat,
+      lng: spot.lng,
+      label: sightingName(spot),
+      kind: "search",
+      zoom: 12,
+      key: (prev?.key ?? 0) + 1,
+    }));
+    scrollToMap();
+  }
+
   function applyStepStrategy(
     nextWindow: ReturnType<typeof computeHistoryWindow>,
     nextSightings: HistoricalSighting[],
@@ -233,18 +326,9 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     setLoadingWindow(true);
 
     try {
-      const params = new URLSearchParams({ from: fromIso, to: toIso });
-      const res = await fetch(`/api/sightings/history?${params.toString()}`, {
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { sightings: HistoricalSighting[]; degraded?: boolean };
-      const items = Array.isArray(body.sightings) ? body.sightings : [];
-      if (!body.degraded) {
-        cacheRef.current.set(key, items);
-      }
+      const { items, degraded } = await fetchWindow(fromIso, toIso, controller.signal);
       setHistory(items);
-      setLoadFailed(Boolean(body.degraded));
+      setLoadFailed(degraded);
       applyStepStrategy(nextWindow, items, strategy, previousMs);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -389,7 +473,49 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
 
   return (
     <div className="mt-4">
-      {loadFailed ? (
+      <div
+        role="group"
+        aria-label="History view"
+        className="mb-3 inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-sm dark:border-slate-700 dark:bg-slate-900"
+      >
+        <button
+          type="button"
+          aria-pressed={view === "timeline"}
+          onClick={() => changeView("timeline")}
+          className={`rounded px-3 py-1 font-medium transition-colors ${
+            view === "timeline"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+          }`}
+        >
+          Timeline
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === "heatmap"}
+          onClick={() => changeView("heatmap")}
+          className={`rounded px-3 py-1 font-medium transition-colors ${
+            view === "heatmap"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+          }`}
+        >
+          Heat map · 30 days
+        </button>
+      </div>
+
+      {view === "heatmap" ? (
+        <HeatmapSummary
+          loading={heatLoading}
+          failed={heatFailed}
+          startDate={heatWindow.startDate}
+          endDate={heatWindow.endDate}
+          reportCount={heatReportCount}
+          sightingCount={heatPoints.length}
+        />
+      ) : null}
+
+      {view === "timeline" && loadFailed ? (
         <p
           role="alert"
           className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
@@ -399,6 +525,7 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
       ) : null}
 
       <section
+        hidden={view !== "timeline"}
         aria-label="Timeline controls"
         className="mb-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-700 dark:bg-slate-900"
       >
@@ -640,7 +767,8 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
       <div ref={mapRef} className="scroll-mt-4">
         <SightingsMap
           mode="history"
-          sightings={snapshot}
+          sightings={view === "heatmap" ? [] : snapshot}
+          heatPoints={view === "heatmap" ? heatPoints : undefined}
           now={selectedMs}
           selected={selected}
           focusSpot={focusSpot}
@@ -650,7 +778,11 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
         />
       </div>
 
-      <div className="mt-3">
+      {view === "heatmap" ? (
+        <HotspotList hotspots={hotspots} loading={heatLoading} failed={heatFailed} onSelect={focusHotspot} />
+      ) : null}
+
+      <div className="mt-3" hidden={view !== "timeline"}>
         <LocationSearch
           sightings={snapshot}
           now={selectedMs}
@@ -669,7 +801,7 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
         </p>
       ) : null}
 
-      {focusSpot && nearby ? (
+      {view === "timeline" && focusSpot && nearby ? (
         <HistoryNearbyPanel
           focusSpot={focusSpot}
           radiusKm={nearbyRadiusKm}
@@ -681,134 +813,251 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
         />
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-semibold">Sightings at {formattedSelected}</h2>
-          {focusSpot && snapshot.length > 1 ? (
-            <div
-              role="group"
-              aria-label="Sort sightings"
-              className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
-            >
-              <button
-                type="button"
-                aria-pressed={sortBy === "nearest"}
-                onClick={() => setSortBy("nearest")}
-                className={`rounded px-2 py-1 font-medium ${
-                  sortBy === "nearest"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                }`}
+      <div className={view === "timeline" ? "" : "hidden"}>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-lg font-semibold">Sightings at {formattedSelected}</h2>
+            {focusSpot && snapshot.length > 1 ? (
+              <div
+                role="group"
+                aria-label="Sort sightings"
+                className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-xs dark:border-slate-700 dark:bg-slate-900"
               >
-                Nearest
-              </button>
-              <button
-                type="button"
-                aria-pressed={sortBy === "recent"}
-                onClick={() => setSortBy("recent")}
-                className={`rounded px-2 py-1 font-medium ${
-                  sortBy === "recent"
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                }`}
-              >
-                Most recent
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {orderedSightings.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-          {loadFailed
-            ? "Historical sightings are temporarily unavailable."
-            : history.length > 0
-              ? "No DOT sightings were active at this exact time. Drag the slider to a highlighted bar above to inspect other times."
-              : "No DOT sightings were recorded during this date range."}
-        </p>
-      ) : (
-        <ul className="mt-2 space-y-2">
-          {orderedSightings.map((s) => (
-            <li
-              key={s.id}
-              className={`rounded-lg border bg-white p-3 dark:bg-slate-900 ${
-                s.state === "unconfirmed"
-                  ? "border-slate-300 opacity-85 dark:border-slate-600"
-                  : "border-red-200 dark:border-red-900"
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <span
-                  className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${
-                    s.state === "active"
-                      ? "bg-red-600"
-                      : "border border-slate-800 bg-slate-500 dark:border-slate-100 dark:bg-slate-400"
-                  }`}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => showOnMap(s.id)}
-                      title="Show on the map"
-                      className="text-left font-medium hover:underline focus-visible:underline"
-                    >
-                      {sightingName(s)}
-                    </button>
-                    {s.distanceLabel ? (
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                        {s.distanceLabel}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
-                    {timeBeforeSnapshot(s.lastConfirmedAt, selectedMs)} (
-                    {formatAlbertaTime(new Date(s.lastConfirmedAt).getTime())}) · {s.confirmationCount} report
-                    {s.confirmationCount === 1 ? "" : "s"}
-                    {s.lowConfidence ? " · location approximate" : ""}
-                    {s.notThereVotes ? ` · ${notThereText(s.notThereVotes)}` : ""}
-                  </p>
-                  {s.sourceLink ? (
-                    <a
-                      href={s.sourceLink.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
-                    >
-                      {s.sourceLink.kind === "post"
-                        ? `View original ${s.sourceLink.platformLabel} post`
-                        : s.sourceLink.platform === "reddit"
-                          ? "From Reddit"
-                          : `From the ${s.sourceLink.platformLabel} group`}
-                    </a>
-                  ) : null}
-                </div>
-              </div>
-              <div className="mt-3 flex gap-2">
-                <a
-                  href={googleMapsUrl(s.lat, s.lng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md bg-blue-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-blue-700"
-                >
-                  Open in Google Maps
-                </a>
                 <button
                   type="button"
-                  onClick={() => showOnMap(s.id)}
-                  className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  aria-pressed={sortBy === "nearest"}
+                  onClick={() => setSortBy("nearest")}
+                  className={`rounded px-2 py-1 font-medium ${
+                    sortBy === "nearest"
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                  }`}
                 >
-                  Show on map
+                  Nearest
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sortBy === "recent"}
+                  onClick={() => setSortBy("recent")}
+                  className={`rounded px-2 py-1 font-medium ${
+                    sortBy === "recent"
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                  }`}
+                >
+                  Most recent
                 </button>
               </div>
+            ) : null}
+          </div>
+        </div>
+
+        {orderedSightings.length === 0 ? (
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            {loadFailed
+              ? "Historical sightings are temporarily unavailable."
+              : history.length > 0
+                ? "No DOT sightings were active at this exact time. Drag the slider to a highlighted bar above to inspect other times."
+                : "No DOT sightings were recorded during this date range."}
+          </p>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {orderedSightings.map((s) => (
+              <li
+                key={s.id}
+                className={`rounded-lg border bg-white p-3 dark:bg-slate-900 ${
+                  s.state === "unconfirmed"
+                    ? "border-slate-300 opacity-85 dark:border-slate-600"
+                    : "border-red-200 dark:border-red-900"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${
+                      s.state === "active"
+                        ? "bg-red-600"
+                        : "border border-slate-800 bg-slate-500 dark:border-slate-100 dark:bg-slate-400"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => showOnMap(s.id)}
+                        title="Show on the map"
+                        className="text-left font-medium hover:underline focus-visible:underline"
+                      >
+                        {sightingName(s)}
+                      </button>
+                      {s.distanceLabel ? (
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          {s.distanceLabel}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {s.state === "active" ? "Confirmed" : "Unconfirmed — last seen"}{" "}
+                      {timeBeforeSnapshot(s.lastConfirmedAt, selectedMs)} (
+                      {formatAlbertaTime(new Date(s.lastConfirmedAt).getTime())}) · {s.confirmationCount} report
+                      {s.confirmationCount === 1 ? "" : "s"}
+                      {s.lowConfidence ? " · location approximate" : ""}
+                      {s.notThereVotes ? ` · ${notThereText(s.notThereVotes)}` : ""}
+                    </p>
+                    {s.sourceLink ? (
+                      <a
+                        href={s.sourceLink.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+                      >
+                        {s.sourceLink.kind === "post"
+                          ? `View original ${s.sourceLink.platformLabel} post`
+                          : s.sourceLink.platform === "reddit"
+                            ? "From Reddit"
+                            : `From the ${s.sourceLink.platformLabel} group`}
+                      </a>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="mt-3 flex gap-2">
+                  <a
+                    href={googleMapsUrl(s.lat, s.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-md bg-blue-600 px-3 py-1.5 text-center text-sm font-medium text-white hover:bg-blue-700"
+                  >
+                    Open in Google Maps
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => showOnMap(s.id)}
+                    className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  >
+                    Show on map
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function HeatmapSummary({
+  loading,
+  failed,
+  startDate,
+  endDate,
+  reportCount,
+  sightingCount,
+}: {
+  loading: boolean;
+  failed: boolean;
+  startDate: string;
+  endDate: string;
+  reportCount: number;
+  sightingCount: number;
+}) {
+  return (
+    <section
+      aria-label="Heat map summary"
+      className="mb-3 rounded-lg border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-700 dark:bg-slate-900"
+    >
+      {failed ? (
+        <p
+          role="alert"
+          className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+        >
+          We couldn&apos;t load the last 30 days of sightings right now. Please check back shortly.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-base font-semibold tracking-tight text-slate-950 dark:text-white">
+            Where DOT checks were reported, {formatAlbertaDate(startDate)}–{formatAlbertaDate(endDate)}
+          </p>
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+            {loading
+              ? "Loading the last 30 days…"
+              : `${reportCount} ${reportCount === 1 ? "report" : "reports"} across ${sightingCount} ${
+                  sightingCount === 1 ? "spot" : "spots"
+                }. Darker red means more reports.`}
+          </p>
+        </div>
+        <div className="w-44 text-[11px] text-slate-500 dark:text-slate-400">
+          <span
+            aria-hidden="true"
+            className="block h-2.5 rounded-full ring-1 ring-slate-200 dark:ring-slate-700"
+            style={{ background: HEAT_LEGEND_GRADIENT }}
+          />
+          <span className="mt-0.5 flex justify-between">
+            <span>Fewer reports</span>
+            <span>More</span>
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function HotspotList({
+  hotspots,
+  loading,
+  failed,
+  onSelect,
+}: {
+  hotspots: Hotspot[];
+  loading: boolean;
+  failed: boolean;
+  onSelect: (spot: Hotspot) => void;
+}) {
+  return (
+    <section aria-label="Busiest spots in the last 30 days" className="mt-6">
+      <h2 className="text-lg font-semibold">Busiest spots · last 30 days</h2>
+      {loading ? (
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Loading…</p>
+      ) : hotspots.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+          {failed ? "The heat map is temporarily unavailable." : "No DOT sightings were reported in the last 30 days."}
+        </p>
+      ) : (
+        <ol className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-700 dark:bg-slate-900">
+          {hotspots.map((spot, i) => (
+            <li key={`${spot.lat},${spot.lng}`} className="flex items-center gap-3 px-3 py-2.5">
+              <span className="w-5 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                {i + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => onSelect(spot)}
+                  title="Show on the map"
+                  className="block max-w-full truncate text-left font-medium hover:underline focus-visible:underline"
+                >
+                  {sightingName(spot)}
+                </button>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {spot.reports} {spot.reports === 1 ? "report" : "reports"}
+                  {spot.sightings > 1 ? ` · ${spot.sightings} sightings nearby` : ""} · last{" "}
+                  {formatAlbertaDate(new Date(spot.lastReportedAt).getTime())}
+                </p>
+              </div>
+              <a
+                href={googleMapsUrl(spot.lat, spot.lng)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 text-xs text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+              >
+                Google Maps
+              </a>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
-    </div>
+    </section>
   );
 }
 

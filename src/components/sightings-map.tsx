@@ -22,10 +22,11 @@ import {
   northArrowLabel,
   northArrowRotation,
 } from "@/lib/geo";
-import { formatAlbertaTime, timeBeforeSnapshot } from "@/lib/history";
+import { formatAlbertaTime, type HeatPoint, timeBeforeSnapshot } from "@/lib/history";
 import { notThereText, type SightingState, timeAgo } from "@/lib/lifecycle";
 import type { ScaleStatus } from "@/lib/scale-status";
 import { SCALE_KIND_LABELS, SCALES_SOURCE_URL, scaleTitle } from "@/lib/scales";
+import { HeatmapOverlay } from "./heatmap-overlay";
 import { SCALE_STATUS_STYLES, ScaleIcon, ScaleStatusLine, ScaleUsualHours, type ScaleView } from "./scale-details";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
@@ -39,6 +40,8 @@ type Props = {
   scales?: ScaleView[];
   now: number;
   mode?: "live" | "history";
+  /** When set, draws these weighted points as a heat map (History tab's heat map view). */
+  heatPoints?: readonly HeatPoint[];
   draft?: Draft | null;
   /** Bumped whenever the map should fly to the draft (e.g. after locating the user). */
   focusKey?: number;
@@ -257,6 +260,7 @@ export default function SightingsMap({
   scales = [],
   now,
   mode = "live",
+  heatPoints,
   draft = null,
   focusKey = 0,
   selected,
@@ -342,6 +346,7 @@ export default function SightingsMap({
         }}
       >
         <AlbertaOutline dark={dark} />
+        {heatPoints ? <HeatmapOverlay points={heatPoints} /> : null}
         {!isHistory && traffic ? <TrafficLayer /> : null}
         {!isHistory ? (
           <MapControl position={ControlPosition.TOP_LEFT}>
