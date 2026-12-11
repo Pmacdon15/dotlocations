@@ -5,10 +5,10 @@
 // caches content-hashed build assets and app icons (which never change under
 // the same URL), and shows a small offline page when a navigation fails.
 
-const VERSION = "v2";
+const VERSION = "v3";
 const STATIC_CACHE = `dotlocations-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
-const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/maskable-192.png", "/icons/icon.svg"];
+const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/maskable-192.png", "/icons/icon.svg", "/icons/badge-96.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -77,7 +77,7 @@ self.addEventListener("push", (event) => {
     url: "/",
     tag: "dotlocations-alert",
     icon: "/icons/icon-192.png",
-    badge: "/icons/maskable-192.png",
+    badge: "/icons/badge-96.png",
   };
 
   if (event.data) {

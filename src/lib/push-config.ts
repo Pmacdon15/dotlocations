@@ -113,7 +113,7 @@ export function buildSightingNotificationPayload(sighting: SightingPushInput, su
     url: `/?sighting=${encodeURIComponent(sighting.id)}`,
     tag: `sighting-${sighting.id}`,
     icon: "/icons/icon-192.png",
-    badge: "/icons/maskable-192.png",
+    badge: "/icons/badge-96.png",
   };
 }
 
@@ -137,7 +137,7 @@ export function buildScaleOpenNotificationPayload(scale: ScaleOpenPushInput, sub
     url: `/?scale=${encodeURIComponent(scale.id)}`,
     tag: `scale-open-${scale.id}`,
     icon: "/icons/icon-192.png",
-    badge: "/icons/maskable-192.png",
+    badge: "/icons/badge-96.png",
   };
 }
 

@@ -85,6 +85,7 @@ describe("push-config", () => {
       expect(payload.url).toBe("/?sighting=sighting-123");
       expect(payload.tag).toBe("sighting-sighting-123");
       expect(payload.icon).toBe("/icons/icon-192.png");
+      expect(payload.badge).toBe("/icons/badge-96.png");
     });
 
     it("uses Community report wording for manual reports and falls back when label is missing", () => {
