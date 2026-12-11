@@ -2,12 +2,10 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
-import { authEnabled } from "@/lib/auth-config";
 import { clientHash } from "@/lib/client-hash";
 import { isInAlberta } from "@/lib/geo";
 import {
   deletePushSubscriptionByEndpoint,
-  deleteUserPushSubscriptionById,
   getPushSubscriptionByEndpoint,
   isPushServerConfigured,
   sendTestPushNotification,
@@ -23,13 +21,6 @@ import {
 export type PushActionResult<T = undefined> =
   | ({ ok: true; message: string } & (T extends undefined ? Record<never, never> : { data: T }))
   | { ok: false; error: string };
-
-async function currentUserId(): Promise<string | null> {
-  if (!authEnabled) return null;
-  const { auth } = await import("@clerk/nextjs/server");
-  const { userId } = await auth();
-  return userId;
-}
 
 const subscribeSchema = z.object({
   endpoint: z.string().min(1).max(2048),
@@ -67,7 +58,7 @@ export async function savePushSubscription(
       return { ok: false, error: "Pick an alert location inside Alberta." };
     }
 
-    const [userId, hash] = await Promise.all([currentUserId(), clientHash()]);
+    const hash = await clientHash();
     const saved = await upsertPushSubscription({
       endpoint: data.endpoint,
       p256dh: data.keys.p256dh,
@@ -77,7 +68,6 @@ export async function savePushSubscription(
       label: data.label ?? null,
       radiusKm: data.radiusKm,
       notifyScales: data.notifyScales,
-      userId,
       clientHash: hash,
     });
 
@@ -97,8 +87,7 @@ export async function getPushSubscriptionStatus(endpoint: string): Promise<PushS
   try {
     const parsed = endpointSchema.safeParse(endpoint);
     if (!parsed.success || !isValidPushEndpoint(parsed.data)) return null;
-    const userId = await currentUserId();
-    return await getPushSubscriptionByEndpoint(parsed.data, userId);
+    return await getPushSubscriptionByEndpoint(parsed.data);
   } catch (error) {
     unstable_rethrow(error);
     console.error("[push-action] getPushSubscriptionStatus failed", error);
@@ -117,27 +106,6 @@ export async function removePushSubscription(endpoint: string): Promise<PushActi
   } catch (error) {
     unstable_rethrow(error);
     console.error("[push-action] removePushSubscription failed", error);
-    return { ok: false, error: GENERIC_ERROR };
-  }
-}
-
-export async function removeSavedPushDevice(subscriptionId: string): Promise<PushActionResult> {
-  try {
-    if (!z.uuid().safeParse(subscriptionId).success) {
-      return { ok: false, error: "Unknown alert subscription." };
-    }
-    const userId = await currentUserId();
-    if (!userId) {
-      return { ok: false, error: "Sign in to manage your saved alert devices." };
-    }
-    const removed = await deleteUserPushSubscriptionById(userId, subscriptionId);
-    if (!removed) {
-      return { ok: false, error: "That alert device was already removed." };
-    }
-    return { ok: true, message: "Alert device removed." };
-  } catch (error) {
-    unstable_rethrow(error);
-    console.error("[push-action] removeSavedPushDevice failed", error);
     return { ok: false, error: GENERIC_ERROR };
   }
 }

@@ -6,7 +6,6 @@ import { z } from "zod";
 import type { ActionResult } from "@/app/actions";
 import { SCALES_TAG } from "@/dal/scales";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
-import { authEnabled } from "@/lib/auth-config";
 import { clientHash } from "@/lib/client-hash";
 import { moveScale } from "@/lib/move-scale";
 import { moveSighting } from "@/lib/move-sighting";
@@ -17,13 +16,6 @@ const moveSchema = z.object({
   lng: z.number().finite(),
 });
 
-async function currentUserId(): Promise<string | null> {
-  if (!authEnabled) return null;
-  const { auth } = await import("@clerk/nextjs/server");
-  const { userId } = await auth();
-  return userId;
-}
-
 /** "Adjust location": moves a sighting's pin to where it really is. */
 export async function adjustSightingLocation(input: z.input<typeof moveSchema>): Promise<ActionResult> {
   try {
@@ -32,7 +24,6 @@ export async function adjustSightingLocation(input: z.input<typeof moveSchema>):
 
     const result = await moveSighting({
       ...parsed.data,
-      userId: await currentUserId(),
       clientHash: await clientHash(),
     });
     if (!result.ok) return result;
@@ -63,7 +54,6 @@ export async function adjustScaleLocation(input: z.input<typeof scaleMoveSchema>
 
     const result = await moveScale({
       ...parsed.data,
-      userId: await currentUserId(),
       clientHash: await clientHash(),
     });
     if (!result.ok) return result;

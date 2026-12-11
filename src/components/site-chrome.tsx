@@ -1,8 +1,6 @@
 import Link from "next/link";
-import { AuthControls } from "@/components/auth-controls";
 import { InstallAppLink } from "@/components/install-app";
 import { SiteNavLinks } from "@/components/site-nav";
-import { authEnabled } from "@/lib/auth-config";
 
 export function SiteHeader() {
   return (
@@ -13,9 +11,6 @@ export function SiteHeader() {
         </Link>
         <nav aria-label="Primary" className="ml-auto flex items-center gap-4 text-sm">
           <SiteNavLinks />
-          {/* Profile link hidden for now; /profile still exists. Re-add:
-              <Link href="/profile" className="hover:underline">Profile</Link> */}
-          {authEnabled ? <AuthControls /> : null}
         </nav>
       </div>
     </header>

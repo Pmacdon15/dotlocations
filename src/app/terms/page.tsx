@@ -3,9 +3,9 @@ import { buildPageMetadata } from "@/lib/site";
 
 /**
  * Reads nothing from the request, so the whole page is prerendered (○ Static).
- * The build fails if anything above it (the root layout: Clerk provider,
- * header, banners) starts reading request data, which would cost every page
- * its static shell. Fix the layout, not this line.
+ * The build fails if anything above it (the root layout: header, banners)
+ * starts reading request data, which would cost every page its static shell.
+ * Fix the layout, not this line.
  */
 export const ensureStatic = "navigation";
 
@@ -29,13 +29,12 @@ export default function TermsPage() {
       {/* biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD built from our own constants with JSON.stringify */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }} />
       <h1 className="text-2xl font-semibold tracking-tight">Terms of Service</h1>
-      <p className="text-slate-500 dark:text-slate-400">Last updated December 9, 2026</p>
+      <p className="text-slate-500 dark:text-slate-400">Last updated December 10, 2026</p>
 
       <h2 className="text-lg font-semibold">Anonymous reporting</h2>
       <p>
-        Anyone can report or confirm a sighting, signed in or not, and every feature works without an account.{" "}
-        <strong>Reports are anonymous:</strong> the map never shows who reported a sighting, and signing in does not
-        change that.
+        Anyone can report or confirm a sighting — every feature works without an account.{" "}
+        <strong>Reports are anonymous:</strong> the map never shows who reported a sighting.
       </p>
 
       <h2 className="text-lg font-semibold">What the map is</h2>

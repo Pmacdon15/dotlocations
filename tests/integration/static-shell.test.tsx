@@ -14,19 +14,11 @@ import { renderShell, textOf } from "../helpers/render-page";
  */
 
 const connection = vi.hoisted(() => vi.fn(() => new Promise<void>(() => {})));
-const auth = vi.hoisted(() => vi.fn());
 const sql = vi.hoisted(() => vi.fn());
 
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
   connection,
-}));
-vi.mock("@clerk/nextjs/server", () => ({ auth }));
-vi.mock("@clerk/nextjs", () => ({
-  ClerkProvider: ({ children }: { children: unknown }) => children,
-  SignInButton: ({ children }: { children: unknown }) => children,
-  UserButton: () => null,
-  useAuth: () => ({ isLoaded: false, isSignedIn: false }),
 }));
 vi.mock("@/lib/db", () => ({ sql }));
 vi.mock("next/cache", () => ({
@@ -59,22 +51,20 @@ async function shellOf(file: string) {
 }
 
 afterEach(() => {
-  auth.mockClear();
   sql.mockClear();
 });
 
 describe("static shell", () => {
   it("finds the app's pages", () => {
     const routes = pages.map((p) => p.route);
-    for (const route of ["/", "/history", "/faq", "/profile", "/privacy", "/terms"]) {
+    for (const route of ["/", "/history", "/faq", "/privacy", "/terms"]) {
       expect(routes).toContain(route);
     }
   });
 
   describe.each(pages)("$route", ({ file }) => {
-    it("renders its shell without the session or the database", async () => {
+    it("renders its shell without the database", async () => {
       await shellOf(file);
-      expect(auth).not.toHaveBeenCalled();
       expect(sql).not.toHaveBeenCalled();
     });
 
@@ -126,13 +116,5 @@ describe("static shell", () => {
   it("links to the FAQ page from the footer", async () => {
     const html = await renderShell(<SiteFooter />);
     expect(html).toContain('href="/faq"');
-  });
-
-  it("keeps the profile heading and stat labels in the shell, the values in a hole", async () => {
-    const text = textOf(await shellOf(path.join(APP_DIR, "profile/page.tsx")));
-    expect(text).toContain("Your profile");
-    for (const label of ["Status", "Reports", "Days active", "Last report"]) expect(text).toContain(label);
-    expect(text).not.toContain("Sign in (top right)");
-    expect(text).not.toContain("Sign-in isn't switched on yet");
   });
 });

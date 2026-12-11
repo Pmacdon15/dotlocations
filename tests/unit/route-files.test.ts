@@ -135,7 +135,6 @@ describe("route files", () => {
       "page.tsx",
       "history/page.tsx",
       "faq/page.tsx",
-      "profile/page.tsx",
       "privacy/page.tsx",
       "terms/page.tsx",
     ]) {

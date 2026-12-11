@@ -1,4 +1,3 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
 import { type NextFetchEvent, type NextRequest, NextResponse } from "next/server";
 import {
   type AiRateLimitResult,
@@ -7,9 +6,6 @@ import {
   checkAiBotRateLimit,
 } from "@/lib/ai-bot-rate-limit";
 import { matchAiBot } from "@/lib/ai-bots";
-
-const authEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
-const clerk = authEnabled ? clerkMiddleware() : null;
 
 export default async function proxy(request: NextRequest, event: NextFetchEvent) {
   let aiRateLimit: AiRateLimitResult | null = null;
@@ -27,22 +23,10 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
     }
   }
 
-  const response = clerk ? await clerk(request, event) : NextResponse.next();
-  const finalResponse = response ?? NextResponse.next();
+  const finalResponse = NextResponse.next();
 
   if (aiRateLimit) {
-    try {
-      applyAiRateLimitHeaders(finalResponse.headers, aiRateLimit);
-    } catch {
-      // If a downstream response has immutable headers, clone it with our rate-limit headers.
-      const headers = new Headers(finalResponse.headers);
-      applyAiRateLimitHeaders(headers, aiRateLimit);
-      return new Response(finalResponse.body, {
-        status: finalResponse.status,
-        statusText: finalResponse.statusText,
-        headers,
-      });
-    }
+    applyAiRateLimitHeaders(finalResponse.headers, aiRateLimit);
   }
 
   return finalResponse;

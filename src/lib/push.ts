@@ -128,34 +128,18 @@ export async function upsertPushSubscription(input: {
   return toSummary(row);
 }
 
-/** Looks up the saved settings for this browser's push endpoint, linking `userId` if signed in. */
-export async function getPushSubscriptionByEndpoint(
-  endpoint: string,
-  userId?: string | null,
-): Promise<PushSubscriptionSummary | null> {
+/** Looks up the saved settings for this browser's push endpoint. */
+export async function getPushSubscriptionByEndpoint(endpoint: string): Promise<PushSubscriptionSummary | null> {
   if (!isValidPushEndpoint(endpoint)) return null;
-  const db = sql();
-  const rows = (await db`
-    select id, lat, lng, label, radius_km, notify_scales, enabled, last_notified_at, updated_at, user_id
+  const rows = (await sql()`
+    select id, lat, lng, label, radius_km, notify_scales, enabled, last_notified_at, updated_at
     from push_subscriptions
     where endpoint = ${endpoint}
     limit 1
-  `) as (SummaryRow & { user_id: string | null })[];
+  `) as SummaryRow[];
 
   const row = rows[0];
-  if (!row) return null;
-
-  // If the visitor later signs in with Clerk on a device that was subscribed
-  // anonymously, link it to their account so it appears on /profile.
-  if (userId && !row.user_id) {
-    await db`
-      update push_subscriptions
-      set user_id = ${userId}, updated_at = now()
-      where id = ${row.id} and user_id is null
-    `;
-  }
-
-  return toSummary(row);
+  return row ? toSummary(row) : null;
 }
 
 export async function deletePushSubscriptionByEndpoint(endpoint: string): Promise<boolean> {
@@ -163,27 +147,6 @@ export async function deletePushSubscriptionByEndpoint(endpoint: string): Promis
   const rows = (await sql()`
     delete from push_subscriptions
     where endpoint = ${endpoint}
-    returning id
-  `) as { id: string }[];
-  return rows.length > 0;
-}
-
-/** Lists all active push subscriptions linked to a signed-in Clerk user. */
-export async function getUserPushSubscriptions(userId: string): Promise<PushSubscriptionSummary[]> {
-  const rows = (await sql()`
-    select id, lat, lng, label, radius_km, notify_scales, enabled, last_notified_at, updated_at
-    from push_subscriptions
-    where user_id = ${userId} and enabled = true
-    order by updated_at desc
-    limit 20
-  `) as SummaryRow[];
-  return rows.map(toSummary);
-}
-
-export async function deleteUserPushSubscriptionById(userId: string, subscriptionId: string): Promise<boolean> {
-  const rows = (await sql()`
-    delete from push_subscriptions
-    where id = ${subscriptionId} and user_id = ${userId}
     returning id
   `) as { id: string }[];
   return rows.length > 0;

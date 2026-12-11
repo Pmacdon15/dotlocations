@@ -1,11 +1,9 @@
-import { ClerkProvider } from "@clerk/nextjs";
 import { Analytics } from "@vercel/analytics/next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata, Viewport } from "next";
 import { InstallBanner } from "@/components/install-app";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { authEnabled } from "@/lib/auth-config";
 import { buildSiteJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import "./globals.css";
@@ -81,22 +79,16 @@ export const viewport: Viewport = {
 const siteJsonLd = serializeJsonLd(buildSiteJsonLd());
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const content = (
-    <>
-      {/* biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD built from our own constants with JSON.stringify */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
-      <InstallBanner />
-      <SiteHeader />
-      <div className="flex flex-1 flex-col">{children}</div>
-      <SiteFooter />
-      <Analytics />
-    </>
-  );
-
   return (
     <html lang="en-CA" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
-        {authEnabled ? <ClerkProvider>{content}</ClerkProvider> : content}
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD built from our own constants with JSON.stringify */}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
+        <InstallBanner />
+        <SiteHeader />
+        <div className="flex flex-1 flex-col">{children}</div>
+        <SiteFooter />
+        <Analytics />
       </body>
     </html>
   );
