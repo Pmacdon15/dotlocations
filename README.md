@@ -2,7 +2,7 @@
 
 Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
 
-- **Anyone can report**, signed in or not. Reports are anonymous. "Report a sighting near me" drops a
+- **Anyone can report** — no accounts or sign-ins. Reports are anonymous. "Report a sighting near me" drops a
   draggable pin at your location; location sharing is optional — you can always tap the map instead.
 - **Lifecycle** (from `last_confirmed_at`): red for 0–4 h, grey "unconfirmed" for 4–12 h, gone after 12 h.
   A new report within 500 m, or a "Still there" tap, restarts the clock — including on grey pins.
@@ -20,8 +20,8 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
 
 ## Stack
 
-Next.js 16 (Cache Components + PPR) · TypeScript · Tailwind · Neon Postgres · Clerk (optional sign-in) ·
-Vercel Workflows · ScrapeCreators · Claude API · Google Maps JavaScript API.
+Next.js 16 (Cache Components + PPR) · TypeScript · Tailwind · Neon Postgres · Vercel Workflows · ScrapeCreators ·
+Claude API · Google Maps JavaScript API · Web Push (`web-push`).
 
 ## Quick start (local setup)
 
@@ -56,10 +56,6 @@ NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID=""
 CRON_SECRET=""
 ANTHROPIC_API_KEY=""
 SCRAPECREATORS_API_KEY=""
-
-# Optional — user sign-in / profile stats (disabled until set; anonymous reporting always works)
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=""
-CLERK_SECRET_KEY=""
 
 # Optional — radius-based Web Push alerts (generate with `bunx web-push generate-vapid-keys`)
 NEXT_PUBLIC_VAPID_PUBLIC_KEY=""
@@ -149,29 +145,19 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 - Optionally generate a separate random string for `RATE_LIMIT_SALT` (used to salt hashed client IPs for rate
   limiting; falls back to `CRON_SECRET`).
 
-### 6. Clerk (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`) — optional (sign-in)
-
-Sign-in and profile stats are completely optional — leave these unset to run in anonymous-only mode.
-
-1. Create a new application at [clerk.com](https://clerk.com/) (Organizations are not needed).
-2. In the Clerk dashboard, go to **Configure → API Keys**.
-3. Copy the **Publishable Key** into `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and the **Secret Key** into
-   `CLERK_SECRET_KEY`.
-
 ## Environment variables reference
 
-| Name                                                    | Where it comes from                                                        | Needed for                                                                                                         |
-| ------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `DATABASE_URL`                                          | Neon Postgres connection string                                            | everything                                                                                                         |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                       | Google Cloud Console (**Maps JavaScript API**, HTTP-referrer restricted)   | the interactive map (without it, only "report at my location" works)                                               |
-| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`                        | Google Cloud Console → Map Management (JavaScript, Vector)                 | draggable / custom markers in production (falls back to `DEMO_MAP_ID`)                                             |
-| `CRON_SECRET`                                           | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll`                                                                                                   |
-| `ANTHROPIC_API_KEY`                                     | Claude Console (`platform.claude.com`)                                     | parsing & placing social posts (polls are skipped until set)                                                       |
-| `SCRAPECREATORS_API_KEY`                                | `scrapecreators.com` dashboard                                             | social ingestion across Facebook, Reddit, X, Instagram, Threads, Bluesky, and TikTok (polls are skipped until set) |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | Clerk dashboard → API Keys (no organizations)                              | sign-in / profile stats & alert device management (off until set)                                                  |
-| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`     | `bunx web-push generate-vapid-keys`                                        | radius-based Web Push notifications (off until set)                                                                |
-| `VAPID_SUBJECT`                                         | `https://abdotwatch.com` or `mailto:...`                                   | Web Push VAPID contact identifier (defaults to site URL)                                                           |
-| `RATE_LIMIT_SALT`                                       | optional random string                                                     | hashing IPs for rate limits (falls back to `CRON_SECRET`)                                                          |
+| Name                                                | Where it comes from                                                        | Needed for                                                                                                         |
+| --------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                                      | Neon Postgres connection string                                            | everything                                                                                                         |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`                   | Google Cloud Console (**Maps JavaScript API**, HTTP-referrer restricted)   | the interactive map (without it, only "report at my location" works)                                               |
+| `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`                    | Google Cloud Console → Map Management (JavaScript, Vector)                 | draggable / custom markers in production (falls back to `DEMO_MAP_ID`)                                             |
+| `CRON_SECRET`                                       | random hex string (`openssl rand -hex 32`); set in Vercel & GitHub Actions | `/api/cron/poll`                                                                                                   |
+| `ANTHROPIC_API_KEY`                                 | Claude Console (`platform.claude.com`)                                     | parsing & placing social posts (polls are skipped until set)                                                       |
+| `SCRAPECREATORS_API_KEY`                            | `scrapecreators.com` dashboard                                             | social ingestion across Facebook, Reddit, X, Instagram, Threads, Bluesky, and TikTok (polls are skipped until set) |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | `bunx web-push generate-vapid-keys`                                        | radius-based Web Push notifications (off until set)                                                                |
+| `VAPID_SUBJECT`                                     | `https://abdotwatch.com` or `mailto:...`                                   | Web Push VAPID contact identifier (defaults to site URL)                                                           |
+| `RATE_LIMIT_SALT`                                   | optional random string                                                     | hashing IPs for rate limits (falls back to `CRON_SECRET`)                                                          |
 
 ## Polling
 

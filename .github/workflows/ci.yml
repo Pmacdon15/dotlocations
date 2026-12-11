@@ -231,7 +231,7 @@ jobs:
 
   # --------------------------------------------------------- Static shell ---
   # `next build`, then check its output: no page is ƒ (fully dynamic), /privacy and
-  # /terms are ○, / and /profile are ◐ with their <h1> in the prerendered HTML.
+  # /terms are ○, / and /history are ◐ with their <h1> in the prerendered HTML.
   # The unit and integration tests also check every page and layout is non-async
   # with no top-level await, and that each shell renders without the request.
   static-shell:
@@ -244,9 +244,6 @@ jobs:
     env:
       # Placeholders: a correct static shell never touches these at build time.
       DATABASE_URL: postgres://build:build@localhost:5432/build
-      # A well-formed test key for a fake instance; nothing is contacted at build.
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
-      CLERK_SECRET_KEY: sk_test_placeholder
       # Fail instead of skipping if the build output is missing.
       REQUIRE_BUILD: 1
     steps:

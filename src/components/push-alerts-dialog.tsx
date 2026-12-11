@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   getPushSubscriptionStatus,
@@ -8,7 +7,6 @@ import {
   savePushSubscription,
   sendTestPush,
 } from "@/app/push-actions";
-import { authEnabled } from "@/lib/auth-config";
 import { isInAlberta } from "@/lib/geo";
 import type { LocationSuggestion } from "@/lib/location-search";
 import {
@@ -650,21 +648,8 @@ export function PushAlertsControl({ focusSpot, userCoords, presetRequest, onAler
               </div>
 
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Works anonymously on this device — turn off anytime to delete your subscription immediately.
-                {authEnabled ? (
-                  <>
-                    {" "}
-                    Signed in? View and remove your devices on{" "}
-                    <Link
-                      href="/profile"
-                      onClick={closeDialog}
-                      className="underline hover:text-slate-900 dark:hover:text-white"
-                    >
-                      your profile
-                    </Link>
-                    .
-                  </>
-                ) : null}
+                No account needed — alerts are stored anonymously for this device and deleted immediately when you turn
+                them off.
               </p>
             </>
           )}

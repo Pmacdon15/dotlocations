@@ -6,7 +6,6 @@ import { after } from "next/server";
 import { z } from "zod";
 import { SCALES_TAG } from "@/dal/scales";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
-import { authEnabled } from "@/lib/auth-config";
 import { clientHash } from "@/lib/client-hash";
 import { DIRECTIONS, isInAlberta } from "@/lib/geo";
 import { notifyScaleOpenSubscribers, notifySightingSubscribers } from "@/lib/push";
@@ -19,13 +18,6 @@ export type ActionResult = { ok: true; message: string } | { ok: false; error: s
 
 /** Max reports + confirmations per person (by hashed IP) in the window. */
 const RATE_LIMIT = { count: 6, minutes: 10 };
-
-async function currentUserId(): Promise<string | null> {
-  if (!authEnabled) return null;
-  const { auth } = await import("@clerk/nextjs/server");
-  const { userId } = await auth();
-  return userId;
-}
 
 async function checkRateLimit(hash: string): Promise<string | null> {
   const recent = await recentReportCount(hash, RATE_LIMIT.minutes);
@@ -76,7 +68,6 @@ async function reportSightingUnsafe(input: z.input<typeof reportSchema>): Promis
     label: note || null,
     note: note || null,
     source: "manual",
-    userId: await currentUserId(),
     clientHash: hash,
   });
 
@@ -115,7 +106,7 @@ async function confirmStillThereUnsafe(sightingId: string): Promise<ActionResult
   const limited = await checkRateLimit(hash);
   if (limited) return { ok: false, error: limited };
 
-  const ok = await confirmSighting({ sightingId, userId: await currentUserId(), clientHash: hash });
+  const ok = await confirmSighting({ sightingId, clientHash: hash });
   if (!ok) return { ok: false, error: "That sighting has already timed out." };
 
   updateTag(SIGHTINGS_TAG);
@@ -133,7 +124,7 @@ async function reportNotThereUnsafe(sightingId: string): Promise<ActionResult> {
   const limited = await checkRateLimit(hash);
   if (limited) return { ok: false, error: limited };
 
-  const outcome = await markNotThere({ sightingId, userId: await currentUserId(), clientHash: hash });
+  const outcome = await markNotThere({ sightingId, clientHash: hash });
   if (outcome.status === "not_found") return { ok: false, error: "That sighting has already timed out." };
   if (outcome.status === "already_voted") return { ok: true, message: "You've already said that one is gone. Thanks!" };
 
@@ -164,7 +155,6 @@ async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>)
     scaleId: scale.id,
     status,
     source: "manual",
-    userId: await currentUserId(),
     clientHash: hash,
   });
   if (outcome.status === "repeat") return { ok: true, message: `You've already said that. Thanks!` };
