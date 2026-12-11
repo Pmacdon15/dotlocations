@@ -131,6 +131,22 @@ describe("SightingsMap draft pin", () => {
     expect(onClearDraft).toHaveBeenCalledTimes(1);
   });
 
+  it("treats a tap that fires dragstart/dragend without moving the pin as a remove", () => {
+    const onPick = vi.fn();
+    const onClearDraft = vi.fn();
+
+    renderMap({ draft: SPOT, onPick, onClearDraft });
+
+    const draftMarker = captured.markers.find((m) => m.zIndex === 1000);
+    // Google Maps fires drag events even for a plain tap on a draggable marker.
+    draftMarker?.onDragStart?.();
+    draftMarker?.onDragEnd?.({ latLng: { lat: () => SPOT.lat, lng: () => SPOT.lng } });
+    draftMarker?.onClick?.();
+
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onClearDraft).toHaveBeenCalledTimes(1);
+  });
+
   it("uses cancel wording on the draft pin while adjusting an existing sighting or scale", () => {
     const moving: Moving = {
       id: "sighting-1",
