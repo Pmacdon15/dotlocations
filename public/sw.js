@@ -5,10 +5,10 @@
 // caches content-hashed build assets and app icons (which never change under
 // the same URL), and shows a small offline page when a navigation fails.
 
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `dotlocations-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
-const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/icon.svg"];
+const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/maskable-192.png", "/icons/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -68,4 +68,69 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Everything else (data, RSC, API, KML) falls through to the network untouched.
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    title: "AB DOT Watch",
+    body: "A DOT sighting was reported in your alert area.",
+    url: "/",
+    tag: "dotlocations-alert",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/maskable-192.png",
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        payload = {
+          title: typeof parsed.title === "string" && parsed.title ? parsed.title : payload.title,
+          body: typeof parsed.body === "string" ? parsed.body : payload.body,
+          url: typeof parsed.url === "string" && parsed.url.startsWith("/") ? parsed.url : "/",
+          tag: typeof parsed.tag === "string" && parsed.tag ? parsed.tag : payload.tag,
+          icon: typeof parsed.icon === "string" && parsed.icon.startsWith("/") ? parsed.icon : payload.icon,
+          badge: typeof parsed.badge === "string" && parsed.badge.startsWith("/") ? parsed.badge : payload.badge,
+        };
+      }
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body = text;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: payload.icon,
+      badge: payload.badge,
+      tag: payload.tag,
+      renotify: false,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl =
+    event.notification.data && typeof event.notification.data.url === "string" ? event.notification.data.url : "/";
+  const targetUrl = new URL(rawUrl, self.location.origin);
+  const safeHref = targetUrl.origin === self.location.origin ? targetUrl.href : `${self.location.origin}/`;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+          return client.focus().then((focused) => {
+            if (focused && "navigate" in focused && focused.url !== safeHref) {
+              return focused.navigate(safeHref);
+            }
+            return focused;
+          });
+        }
+      }
+      return self.clients.openWindow(safeHref);
+    }),
+  );
 });

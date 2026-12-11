@@ -34,6 +34,8 @@ const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 /** Advanced markers need a Map ID. DEMO_MAP_ID works for development. */
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 
+export type AlertZone = { lat: number; lng: number; radiusKm: number };
+
 type Props = {
   sightings: (Sighting & { state: SightingState })[];
   /** Fixed weigh scales with their status. Left out on the History tab. */
@@ -51,6 +53,8 @@ type Props = {
   focusSpot: FocusSpot | null;
   /** Radius (km) of the "Nearby DOT spots" search, drawn as a circle around focusSpot. */
   nearbyRadiusKm?: number | null;
+  /** Active push notification watch radius, rendered as a non-clickable circle overlay. */
+  alertZone?: AlertZone | null;
   /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
   moving?: Moving | null;
   locatingUser: boolean;
@@ -105,6 +109,29 @@ function AlbertaOutline({ dark }: { dark: boolean }) {
     });
     return () => polygon.setMap(null);
   }, [map, dark]);
+  return null;
+}
+
+/** Draws the user's push notification radius as a subtle non-clickable circle overlay. */
+function AlertRadiusCircle({ zone, dark }: { zone: AlertZone; dark: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const color = dark ? "#f59e0b" : "#d97706"; // amber-500 / amber-600
+    const circle = new google.maps.Circle({
+      map,
+      center: { lat: zone.lat, lng: zone.lng },
+      radius: zone.radiusKm * 1000,
+      clickable: false,
+      strokeColor: color,
+      strokeOpacity: 0.8,
+      strokeWeight: 2,
+      fillColor: color,
+      fillOpacity: dark ? 0.1 : 0.08,
+      zIndex: 1,
+    });
+    return () => circle.setMap(null);
+  }, [map, zone.lat, zone.lng, zone.radiusKm, dark]);
   return null;
 }
 
@@ -315,6 +342,7 @@ export default function SightingsMap({
   selected,
   focusSpot,
   nearbyRadiusKm = null,
+  alertZone = null,
   moving = null,
   locatingUser,
   onLocateMe,
@@ -402,6 +430,7 @@ export default function SightingsMap({
       >
         <AlbertaOutline dark={dark} />
         {heatPoints ? <HeatmapOverlay points={heatPoints} /> : null}
+        {!isHistory && alertZone ? <AlertRadiusCircle zone={alertZone} dark={dark} /> : null}
         {!isHistory && traffic ? <TrafficLayer /> : null}
         {!isHistory ? (
           <MapControl position={ControlPosition.TOP_LEFT}>

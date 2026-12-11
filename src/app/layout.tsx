@@ -81,8 +81,8 @@ export const viewport: Viewport = {
 const siteJsonLd = serializeJsonLd(buildSiteJsonLd());
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const body = (
-    <body className="flex min-h-full flex-col bg-background text-foreground">
+  const content = (
+    <>
       {/* biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD built from our own constants with JSON.stringify */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
       <NotLiveBanner />
@@ -91,12 +91,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <div className="flex flex-1 flex-col">{children}</div>
       <SiteFooter />
       <Analytics />
-    </body>
+    </>
   );
 
   return (
     <html lang="en-CA" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
-      {authEnabled ? <ClerkProvider>{body}</ClerkProvider> : body}
+      <body className="flex min-h-full flex-col bg-background text-foreground">
+        {authEnabled ? <ClerkProvider>{content}</ClerkProvider> : content}
+      </body>
     </html>
   );
 }

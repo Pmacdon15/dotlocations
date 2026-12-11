@@ -198,3 +198,14 @@ gmp-advanced-marker:focus,
 gmp-advanced-marker:focus-visible {
   outline: none !important;
 }
+
+/* Prevent page scrolling behind native modal <dialog> elements without locking body overflow. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(15 23 42 / 0.55);
+}

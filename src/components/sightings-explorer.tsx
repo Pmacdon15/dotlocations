@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { use, useMemo, useRef, useState, useTransition } from "react";
+import { use, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { type ActionResult, confirmStillThere, reportNotThere, reportScaleStatus, reportSighting } from "@/app/actions";
 import { adjustScaleLocation, adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
@@ -23,14 +23,22 @@ import { currentScaleStatus, emptyPattern, type ScaleReportSummary, usualStatusA
 import { SCALES, scaleTitle } from "@/lib/scales";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { MonitoredSources } from "./monitored-sources";
+import { type AlertPresetRequest, PushAlertsControl } from "./push-alerts-dialog";
 import type { ScaleView } from "./scale-details";
 import { ScalesPanel } from "./scales-panel";
+import type { AlertZone } from "./sightings-map";
 import { useNow } from "./use-now";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
   loading: () => <div className="h-[60vh] min-h-80 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />,
 });
+
+const subscribeNoop = () => () => {};
+function readDeepLinkId(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("sighting") ?? params.get("scale");
+}
 
 export type Draft = { lat: number; lng: number };
 /** A sighting picked from the list; `key` changes on every pick so re-picking the same one still flies to it. */
@@ -63,6 +71,8 @@ export function SightingsExplorer({
   const [focusKey, setFocusKey] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [focusSpot, setFocusSpot] = useState<FocusSpot | null>(null);
+  const [alertZone, setAlertZone] = useState<AlertZone | null>(null);
+  const [alertPreset, setAlertPreset] = useState<AlertPresetRequest | null>(null);
   const [userCoords, setUserCoords] = useState<Draft | null>(null);
   const [locatingFocus, setLocatingFocus] = useState(false);
   const [locationNote, setLocationNote] = useState<string | null>(null);
@@ -73,6 +83,14 @@ export function SightingsExplorer({
   const [hint, setHint] = useState<string | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
   const [pending, startTransition] = useTransition();
+
+  // Deep-link from push notification clicks (/?sighting=<id> or /?scale=<id>)
+  // on the client so the home route never reads request searchParams on the server.
+  const deepLinkId = useSyncExternalStore(subscribeNoop, readDeepLinkId, () => null);
+  const effectiveSelected = useMemo<Selection | null>(
+    () => selected ?? (deepLinkId ? { id: deepLinkId, key: 0 } : null),
+    [selected, deepLinkId],
+  );
 
   const visible = useMemo<VisibleSighting[]>(() => {
     const out: VisibleSighting[] = [];
@@ -306,9 +324,10 @@ export function SightingsExplorer({
           now={now}
           draft={draft}
           focusKey={focusKey}
-          selected={selected}
+          selected={effectiveSelected}
           focusSpot={focusSpot}
           nearbyRadiusKm={nearbyRadiusKm}
+          alertZone={alertZone}
           locatingUser={locatingFocus}
           onLocateMe={locateMe}
           onClearFocus={clearFocus}
@@ -345,6 +364,15 @@ export function SightingsExplorer({
           onRadiusChange={setNearbyRadiusKm}
           onClear={clearFocus}
           onSelect={showOnMap}
+          onSetupAlert={() =>
+            setAlertPreset((prev) => ({
+              lat: focusSpot.lat,
+              lng: focusSpot.lng,
+              label: focusSpot.label,
+              radiusKm: nearbyRadiusKm,
+              key: (prev?.key ?? 0) + 1,
+            }))
+          }
           nearby={nearby}
           now={now}
         />
@@ -359,6 +387,12 @@ export function SightingsExplorer({
         >
           {locating ? "Finding you…" : "Report a sighting near me"}
         </button>
+        <PushAlertsControl
+          focusSpot={focusSpot}
+          userCoords={userCoords}
+          presetRequest={alertPreset}
+          onAlertZoneChange={setAlertZone}
+        />
         <span className="text-xs text-slate-500 dark:text-slate-400">
           or tap anywhere on the map — sharing your location is optional.
         </span>
@@ -558,6 +592,7 @@ function NearbySightingsPanel({
   onRadiusChange,
   onClear,
   onSelect,
+  onSetupAlert,
   nearby,
   now,
 }: {
@@ -566,6 +601,7 @@ function NearbySightingsPanel({
   onRadiusChange: (r: NearbyRadiusKm) => void;
   onClear: () => void;
   onSelect: (id: string) => void;
+  onSetupAlert: () => void;
   nearby: ReturnType<typeof summarizeNearby<VisibleSighting>>;
   now: number;
 }) {
@@ -596,7 +632,7 @@ function NearbySightingsPanel({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Nearby search radius"
@@ -618,6 +654,13 @@ function NearbySightingsPanel({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            onClick={onSetupAlert}
+            className="rounded-md bg-amber-500 px-2.5 py-1 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+          >
+            Alert me ({radiusKm} km)
+          </button>
           <button
             type="button"
             onClick={onClear}

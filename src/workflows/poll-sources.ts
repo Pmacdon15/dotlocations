@@ -158,8 +158,9 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { safePostUrl } = await import("@/lib/ingest/scrapecreators");
   const { recordScaleReport } = await import("@/lib/record-scale-report");
-  const { getScale } = await import("@/lib/scales");
+  const { getScale, scaleTitle } = await import("@/lib/scales");
   const { distanceMeters } = await import("@/lib/geo");
+  const { notifyScaleOpenSubscribers, notifySightingSubscribers } = await import("@/lib/push");
   const db = sql();
   const sourceId = source.id;
   const postUrl = safePostUrl(post.permalink, source.platform);
@@ -204,13 +205,22 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   // "Balzac scales open": a status for a known scale, not a new pin.
   const scale = isAcceptedScaleReport(parsed, source) && parsed.scale_id ? getScale(parsed.scale_id) : undefined;
   if (scale && parsed.scale_status) {
-    await recordScaleReport({
+    const scaleOutcome = await recordScaleReport({
       scaleId: scale.id,
       status: parsed.scale_status,
       source: source.platform,
       postUrl,
       reportedAt: postedAt,
     });
+    if (scaleOutcome.status === "recorded" && parsed.scale_status === "open") {
+      await notifyScaleOpenSubscribers({
+        id: scale.id,
+        title: scaleTitle(scale),
+        lat: scale.lat,
+        lng: scale.lng,
+        source: source.platform,
+      }).catch((err) => console.warn(`[poll] ${sourceId}: scale push failed for ${scale.id}`, err));
+    }
   }
 
   if (!isAcceptedSighting(parsed, source)) return save(scale ? "scale_status" : "not_sighting", parsed);
@@ -240,5 +250,14 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
     source: source.platform,
     confirmedAt: postedAt,
   });
+  await notifySightingSubscribers({
+    id: sightingId,
+    lat: place.lat,
+    lng: place.lng,
+    label: label || null,
+    road: parsed.road,
+    direction: parsed.direction,
+    source: source.platform,
+  }).catch((err) => console.warn(`[poll] ${sourceId}: sighting push failed for ${sightingId}`, err));
   return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
 }

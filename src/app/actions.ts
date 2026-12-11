@@ -2,12 +2,14 @@
 
 import { updateTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { SCALES_TAG } from "@/dal/scales";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { authEnabled } from "@/lib/auth-config";
 import { clientHash } from "@/lib/client-hash";
 import { DIRECTIONS, isInAlberta } from "@/lib/geo";
+import { notifyScaleOpenSubscribers, notifySightingSubscribers } from "@/lib/push";
 import { recordScaleReport } from "@/lib/record-scale-report";
 import { confirmSighting, markNotThere, recentReportCount, recordSighting } from "@/lib/record-sighting";
 import { SCALE_STATUSES } from "@/lib/scale-status";
@@ -67,7 +69,7 @@ async function reportSightingUnsafe(input: z.input<typeof reportSchema>): Promis
   const limited = await checkRateLimit(hash);
   if (limited) return { ok: false, error: limited };
 
-  const { merged } = await recordSighting({
+  const { sightingId, merged } = await recordSighting({
     lat,
     lng,
     direction: direction ?? null,
@@ -76,6 +78,21 @@ async function reportSightingUnsafe(input: z.input<typeof reportSchema>): Promis
     source: "manual",
     userId: await currentUserId(),
     clientHash: hash,
+  });
+
+  after(async () => {
+    try {
+      await notifySightingSubscribers({
+        id: sightingId,
+        lat,
+        lng,
+        label: note || null,
+        direction: direction ?? null,
+        source: "manual",
+      });
+    } catch (error) {
+      console.warn(`[action] sighting push failed for ${sightingId}`, error);
+    }
   });
 
   updateTag(SIGHTINGS_TAG);
@@ -151,6 +168,22 @@ async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>)
     clientHash: hash,
   });
   if (outcome.status === "repeat") return { ok: true, message: `You've already said that. Thanks!` };
+
+  if (status === "open") {
+    after(async () => {
+      try {
+        await notifyScaleOpenSubscribers({
+          id: scale.id,
+          title: scaleTitle(scale),
+          lat: scale.lat,
+          lng: scale.lng,
+          source: "manual",
+        });
+      } catch (error) {
+        console.warn(`[action] scale push failed for ${scale.id}`, error);
+      }
+    });
+  }
 
   updateTag(SCALES_TAG);
   return { ok: true, message: `Thanks. ${scaleTitle(scale)} is marked ${status} for the next 3 hours.` };
