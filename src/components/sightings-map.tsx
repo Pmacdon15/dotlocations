@@ -10,7 +10,7 @@ import {
   MapControl,
   useMap,
 } from "@vis.gl/react-google-maps";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Sighting } from "@/dal/sightings";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
 import {
@@ -52,6 +52,7 @@ type Props = {
   onLocateMe: () => void;
   onClearFocus: () => void;
   onPick?: (spot: Draft) => void;
+  onClearDraft?: () => void;
   onConfirm?: (id: string) => void;
   onNotThere?: (id: string) => void;
   onAdjust?: (id: string) => void;
@@ -266,6 +267,7 @@ export default function SightingsMap({
   onLocateMe,
   onClearFocus,
   onPick,
+  onClearDraft,
   onConfirm,
   onNotThere,
   onAdjust,
@@ -274,6 +276,8 @@ export default function SightingsMap({
 }: Props) {
   const isHistory = mode === "history";
   const dark = usePrefersDark();
+  const draggingDraftRef = useRef(false);
+  const lastDraftDragEndRef = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
   const [traffic, setTraffic] = useState(!isHistory);
@@ -632,8 +636,29 @@ export default function SightingsMap({
             position={draft}
             draggable
             zIndex={1000}
-            title={moving ? "New location — drag to adjust" : "Your report — drag to adjust"}
+            title={
+              moving
+                ? onClearDraft
+                  ? "New location — drag to adjust, or click to cancel"
+                  : "New location — drag to adjust"
+                : onClearDraft
+                  ? "Your report — drag to adjust, or click to remove"
+                  : "Your report — drag to adjust"
+            }
+            onClick={
+              onClearDraft
+                ? () => {
+                    if (draggingDraftRef.current || Date.now() - lastDraftDragEndRef.current < 150) return;
+                    onClearDraft();
+                  }
+                : undefined
+            }
+            onDragStart={() => {
+              draggingDraftRef.current = true;
+            }}
             onDragEnd={(e) => {
+              draggingDraftRef.current = false;
+              lastDraftDragEndRef.current = Date.now();
               const ll = e.latLng;
               if (ll) onPick({ lat: ll.lat(), lng: ll.lng() });
             }}
@@ -674,7 +699,13 @@ function SearchPin() {
 /** A blue teardrop pin; its tip is the reported spot (default bottom-center anchor). */
 function DraftPin() {
   return (
-    <svg width="36" height="48" viewBox="0 0 36 48" aria-hidden className="drop-shadow-md cursor-grab">
+    <svg
+      width="36"
+      height="48"
+      viewBox="0 0 36 48"
+      aria-hidden
+      className="cursor-pointer drop-shadow-md active:cursor-grabbing"
+    >
       <path
         d="M18 47C18 47 34 29.5 34 18A16 16 0 0 0 2 18C2 29.5 18 47 18 47Z"
         fill="#2563eb"

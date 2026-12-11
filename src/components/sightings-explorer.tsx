@@ -168,7 +168,7 @@ export function SightingsExplorer({
     setMoving(next);
     setDraft(from);
     setFocusKey((k) => k + 1);
-    setHint("Drag the pin to where it really is, or tap the map there. Then save below.");
+    setHint("Drag the pin to where it really is, or tap the map there (tap the pin to cancel). Then save below.");
     scrollToMap();
   }
 
@@ -176,6 +176,7 @@ export function SightingsExplorer({
     setDraft(null);
     setMoving(null);
     setHint(null);
+    setResult(null);
   }
 
   /** Focuses the map on a searched Alberta place and surfaces nearby DOT sightings. */
@@ -260,7 +261,9 @@ export function SightingsExplorer({
         setUserCoords(spot);
         setDraft(spot);
         setFocusKey((k) => k + 1);
-        setHint("Pin dropped at your location. Drag it to exactly where you saw them, or tap the map to move it.");
+        setHint(
+          "Pin dropped at your location. Drag it to exactly where you saw them, tap the map to move it, or tap the pin to remove it.",
+        );
       },
       () => fallback("Couldn't get your location."),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
@@ -314,11 +317,12 @@ export function SightingsExplorer({
               setDraft(spot);
               setHint(
                 moving
-                  ? "Drag the pin to fine-tune the spot, then save below."
-                  : "Drag the blue pin to fine-tune the spot, then send your report below.",
+                  ? "Drag the pin to fine-tune the spot (or tap it to cancel), then save below."
+                  : "Drag the blue pin to fine-tune the spot (or tap it to remove it), then send your report below.",
               );
             } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
           }}
+          onClearDraft={cancelDraft}
           moving={moving}
           onConfirm={(id) => run(() => confirmStillThere(id))}
           onNotThere={(id) => run(() => reportNotThere(id))}
@@ -755,7 +759,7 @@ function ReportForm({
         Report a sighting at {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        Not quite right? Drag the blue pin on the map or tap a new spot.
+        Not quite right? Drag the blue pin on the map, tap a new spot, or tap the pin to remove it.
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Your report is anonymous. If someone already reported this spot, yours restarts its timer.
