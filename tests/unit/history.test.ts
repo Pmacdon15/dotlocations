@@ -3,6 +3,7 @@ import {
   albertaDateString,
   albertaStartOfDayMs,
   buildActivityBuckets,
+  buildHeatPoints,
   computeHistoryWindow,
   formatAlbertaAxisTick,
   formatAlbertaDateTime,
@@ -10,6 +11,7 @@ import {
   isHistoryRangeKey,
   isValidDateString,
   normalizeReportEvents,
+  rankHotspots,
   shiftDateString,
   sightingsAtTime,
   stepForTimestamp,
@@ -229,5 +231,53 @@ describe("Alberta calendar and window helpers", () => {
     expect(formatAlbertaDateTime(atMs)).toContain("2025");
     expect(formatAlbertaAxisTick(atMs, "1d")).toMatch(/11:00/);
     expect(formatAlbertaAxisTick(atMs, "7d")).toContain("Dec");
+  });
+});
+
+describe("heat map", () => {
+  const start = Date.parse("2026-11-12T07:00:00.000Z");
+  const end = Date.parse("2026-12-11T20:00:00.000Z");
+
+  it("weights each sighting by its reports inside the window", () => {
+    const points = buildHeatPoints(
+      [
+        makeSighting({
+          id: "a",
+          confirmations: ["2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z", "2026-12-02T00:00:00.000Z"],
+        }),
+        makeSighting({ id: "old", confirmations: ["2026-10-01T00:00:00.000Z"] }),
+      ],
+      start,
+      end,
+    );
+    expect(points).toHaveLength(1);
+    expect(points[0]).toMatchObject({ id: "a", weight: 2, lastReportedAt: "2026-12-02T00:00:00.000Z" });
+  });
+
+  it("falls back to the first report when there is no report log", () => {
+    const points = buildHeatPoints(
+      [makeSighting({ confirmations: [], firstReportedAt: "2026-12-05T00:00:00.000Z" })],
+      start,
+      end,
+    );
+    expect(points[0]?.weight).toBe(1);
+  });
+
+  it("merges nearby sightings into ranked hotspots", () => {
+    const base = { label: null, road: null, direction: null, lastReportedAt: "2026-12-01T00:00:00.000Z" };
+    const spots = rankHotspots(
+      [
+        { ...base, id: "a", lat: 53.5, lng: -113.5, weight: 3, label: "Leduc" },
+        { ...base, id: "b", lat: 53.505, lng: -113.5, weight: 2, lastReportedAt: "2026-12-03T00:00:00.000Z" },
+        { ...base, id: "c", lat: 51.0, lng: -114.0, weight: 4, label: "Calgary" },
+      ],
+      1500,
+    );
+    expect(spots.map((s) => [s.label, s.reports, s.sightings])).toEqual([
+      ["Leduc", 5, 2],
+      ["Calgary", 4, 1],
+    ]);
+    expect(spots[0]?.lastReportedAt).toBe("2026-12-03T00:00:00.000Z");
+    expect(rankHotspots([], 1500)).toEqual([]);
   });
 });
