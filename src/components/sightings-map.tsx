@@ -55,6 +55,9 @@ type Props = {
   nearbyRadiusKm?: number | null;
   /** Active push notification watch radius, rendered as a non-clickable circle overlay. */
   alertZone?: AlertZone | null;
+  /** Whether the alert radius circle is drawn (the user can hide it). */
+  showAlertArea?: boolean;
+  onToggleAlertArea?: () => void;
   /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
   moving?: Moving | null;
   locatingUser: boolean;
@@ -133,30 +136,6 @@ function AlertRadiusCircle({ zone, dark }: { zone: AlertZone; dark: boolean }) {
     return () => circle.setMap(null);
   }, [map, zone.lat, zone.lng, zone.radiusKm, dark]);
   return null;
-}
-
-const ALERT_AREA_KEY = "dotlocations:show-alert-area";
-
-/** Whether the user wants their alert radius drawn on the map; remembered between visits. */
-function useShowAlertArea(): [boolean, () => void] {
-  const [show, setShow] = useState(() => {
-    try {
-      return localStorage.getItem(ALERT_AREA_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const toggle = () =>
-    setShow((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(ALERT_AREA_KEY, next ? "1" : "0");
-      } catch {
-        // Storage blocked: the choice just lasts for this visit.
-      }
-      return next;
-    });
-  return [show, toggle];
 }
 
 /** Google's live traffic layer (road colours). Not clickable, so markers and map clicks still work. */
@@ -367,6 +346,8 @@ export default function SightingsMap({
   focusSpot,
   nearbyRadiusKm = null,
   alertZone = null,
+  showAlertArea = true,
+  onToggleAlertArea,
   moving = null,
   locatingUser,
   onLocateMe,
@@ -389,7 +370,6 @@ export default function SightingsMap({
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
   const [traffic, setTraffic] = useState(!isHistory);
   const [showScales, setShowScales] = useState(true);
-  const [showAlertArea, toggleAlertArea] = useShowAlertArea();
   // While a spot's "Nearby" circle is up, the alert circle would only clutter it, so it steps aside.
   const nearbyCircleShown = Boolean(focusSpot && nearbyRadiusKm);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
@@ -468,7 +448,9 @@ export default function SightingsMap({
               {scales.length ? (
                 <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
               ) : null}
-              {alertZone ? <LayerToggle label="Alert area" on={showAlertArea} onToggle={toggleAlertArea} /> : null}
+              {alertZone && onToggleAlertArea ? (
+                <LayerToggle label="Alert area" on={showAlertArea} onToggle={onToggleAlertArea} />
+              ) : null}
             </div>
           </MapControl>
         ) : null}
