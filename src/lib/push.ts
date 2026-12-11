@@ -312,7 +312,7 @@ export async function sendTestPushNotification(
     url: "/",
     tag: "dotlocations-test",
     icon: "/icons/icon-192.png",
-    badge: "/icons/maskable-192.png",
+    badge: "/icons/badge-96.png",
   };
 
   try {
