@@ -6,6 +6,10 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
   draggable pin at your location; location sharing is optional — you can always tap the map instead.
 - **Lifecycle** (from `last_confirmed_at`): red for 0–4 h, grey "unconfirmed" for 4–12 h, gone after 12 h.
   A new report within 500 m, or a "Still there" tap, restarts the clock — including on grey pins.
+- **Weigh scales**: Alberta's 41 fixed scales (staffed VIS and unstaffed MIS sites) come from the official
+  [station list](https://www.alberta.ca/commercial-vehicle-inspection-stations-offices), kept in
+  `src/lib/scales.ts`. Visitors and parsed social posts ("Balzac scales open") report them open or closed: the
+  status lasts 3 hours, and the last 90 days of reports show each scale's usual hours by weekday.
 - **Google Maps**: every sighting has an "Open in Google Maps" link; `/sightings.kml` is a live feed for
   Google My Maps / Google Earth.
 - **Social ingestion**: a Vercel Workflow polls public sources (Facebook groups, Reddit, X, Instagram,

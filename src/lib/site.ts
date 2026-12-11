@@ -50,6 +50,11 @@ export const SITE_FAQS: readonly FaqItem[] = [
       'Every sighting card includes a direct "Open in Google Maps" link, and you can subscribe to the live KML feed at https://abdotwatch.com/sightings.kml in Google My Maps or Google Earth.',
   },
   {
+    question: "How do the weigh scale icons work?",
+    answer:
+      'The square icons are Alberta\'s fixed commercial vehicle scales: the staffed vehicle inspection stations and the unstaffed scale sites from the Government of Alberta\'s official station list. Tap one and choose "It\'s open" or "It\'s closed" when you pass it. Green means someone reported it open in the last 3 hours, dark means closed, and white means nobody has said. Posts like "Balzac scales open" from the social groups we monitor count too. Reports from the last 90 days build each scale\'s usual hours, so you can see when it tends to be open.',
+  },
+  {
     question: "Which Alberta highways and cities does AB DOT Watch cover?",
     answer:
       "AB DOT Watch covers commercial vehicle check and scale sightings across all of Alberta, including Highway 2 (QE2), Highway 1 (Trans-Canada), Highway 16 (Yellowhead), Highway 43, Highway 63, Calgary, Edmonton, Red Deer, Lethbridge, Medicine Hat, Grande Prairie, and Fort McMurray.",

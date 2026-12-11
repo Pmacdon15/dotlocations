@@ -1,4 +1,6 @@
 import { sightingState, timeAgo } from "@/lib/lifecycle";
+import { currentScaleStatus, type ScaleReportSummary } from "@/lib/scale-status";
+import { SCALE_KIND_LABELS, SCALES, scaleTitle } from "@/lib/scales";
 
 type KmlSighting = {
   id: string;
@@ -15,7 +17,26 @@ type KmlSighting = {
 const escapeXml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function buildKml(sightings: KmlSighting[], now: number): string {
+/** Every fixed scale, with its open/closed status when a report is under 3 hours old. */
+function scalePlacemarks(reports: ScaleReportSummary[], now: number): string {
+  const latest = new Map(reports.map((r) => [r.scaleId, r.latest]));
+  return SCALES.map((scale) => {
+    const report = latest.get(scale.id) ?? null;
+    const status = currentScaleStatus(report, now);
+    const statusText =
+      status === "unknown" || !report
+        ? "No recent reports"
+        : `${status === "open" ? "Open" : "Closed"}, reported ${timeAgo(report.at, now)}`;
+    return `      <Placemark>
+        <name>${escapeXml(`${scaleTitle(scale)}${status === "unknown" ? "" : ` (${status})`}`)}</name>
+        <description>${escapeXml(`${SCALE_KIND_LABELS[scale.kind]} · ${scale.name} · ${statusText}`)}</description>
+        <styleUrl>#scale_${status}</styleUrl>
+        <Point><coordinates>${scale.lng},${scale.lat},0</coordinates></Point>
+      </Placemark>`;
+  }).join("\n");
+}
+
+export function buildKml(sightings: KmlSighting[], now: number, scaleReports: ScaleReportSummary[] = []): string {
   const placemarks = sightings
     .map((s) => ({ ...s, state: sightingState(s.lastConfirmedAt, now, s.notThereVotes) }))
     .filter((s) => s.state !== "gone")
@@ -41,7 +62,14 @@ export function buildKml(sightings: KmlSighting[], now: number): string {
     <name>Alberta DOT Locations</name>
     <Style id="active"><IconStyle><color>ff2626dc</color></IconStyle></Style>
     <Style id="unconfirmed"><IconStyle><color>e6695547</color></IconStyle></Style>
+    <Style id="scale_open"><IconStyle><color>ff5eb910</color></IconStyle></Style>
+    <Style id="scale_closed"><IconStyle><color>ff554133</color></IconStyle></Style>
+    <Style id="scale_unknown"><IconStyle><color>ffffffff</color></IconStyle></Style>
 ${placemarks}
+    <Folder>
+      <name>Weigh scales</name>
+${scalePlacemarks(scaleReports, now)}
+    </Folder>
   </Document>
 </kml>
 `;

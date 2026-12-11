@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { SightingsExplorer } from "@/components/sightings-explorer";
 import { ExplorerSkeleton } from "@/components/skeletons";
 import { ViewTabs } from "@/components/view-tabs";
+import { getScaleReports } from "@/dal/scales";
 import { getVisibleSightings } from "@/dal/sightings";
 import { withFallback } from "@/lib/fallback";
 import { buildHomeJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
@@ -31,8 +32,15 @@ async function loadSightings() {
   return withFallback("getVisibleSightings", [], getVisibleSightings);
 }
 
+async function loadScaleReports() {
+  await connection();
+  // Without reports every scale still shows, just with no open/closed status.
+  return withFallback("getScaleReports", [], getScaleReports);
+}
+
 export default function HomePage() {
   const sightings = loadSightings();
+  const scaleReports = loadScaleReports();
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
@@ -48,14 +56,16 @@ export default function HomePage() {
       <ViewTabs active="live" />
 
       <Suspense fallback={<ExplorerSkeleton />}>
-        <SightingsExplorer sightings={sightings} />
+        <SightingsExplorer sightings={sightings} scaleReports={scaleReports} />
       </Suspense>
 
       <p className="mt-6 text-sm text-slate-600 dark:text-slate-300">
-        Red pins were reported or confirmed in the last 4 hours. Grey pins haven&apos;t been confirmed for 4–12 hours.
-        After 12 hours they disappear. If a spot is gone, tap &ldquo;Not there&rdquo; to grey it out; &ldquo;Still
-        there&rdquo; turns it red again. To report one, tap &ldquo;Report a sighting near me&rdquo; or just tap the map,
-        then drag the pin to the exact spot — no account or location sharing needed.
+        Square icons are Alberta&apos;s fixed weigh scales: green when someone reported it open in the last 3 hours,
+        dark when reported closed, white when nobody has said. Red pins were reported or confirmed in the last 4 hours.
+        Grey pins haven&apos;t been confirmed for 4–12 hours. After 12 hours they disappear. If a spot is gone, tap
+        &ldquo;Not there&rdquo; to grey it out; &ldquo;Still there&rdquo; turns it red again. To report one, tap
+        &ldquo;Report a sighting near me&rdquo; or just tap the map, then drag the pin to the exact spot — no account or
+        location sharing needed.
       </p>
 
       <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">

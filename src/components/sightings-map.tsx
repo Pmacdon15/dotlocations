@@ -24,6 +24,9 @@ import {
 } from "@/lib/geo";
 import { formatAlbertaTime, timeBeforeSnapshot } from "@/lib/history";
 import { notThereText, type SightingState, timeAgo } from "@/lib/lifecycle";
+import type { ScaleStatus } from "@/lib/scale-status";
+import { SCALE_KIND_LABELS, SCALES_SOURCE_URL, scaleTitle } from "@/lib/scales";
+import { SCALE_STATUS_STYLES, ScaleIcon, ScaleStatusLine, ScaleUsualHours, type ScaleView } from "./scale-details";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -32,6 +35,8 @@ const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
 
 type Props = {
   sightings: (Sighting & { state: SightingState })[];
+  /** Fixed weigh scales with their status. Left out on the History tab. */
+  scales?: ScaleView[];
   now: number;
   mode?: "live" | "history";
   draft?: Draft | null;
@@ -50,6 +55,7 @@ type Props = {
   onConfirm?: (id: string) => void;
   onNotThere?: (id: string) => void;
   onAdjust?: (id: string) => void;
+  onScaleReport?: (id: string, status: ScaleStatus) => void;
   pending?: boolean;
 };
 
@@ -108,19 +114,17 @@ function TrafficLayer() {
   return null;
 }
 
-/** A small on-map button to turn the traffic layer on or off. */
-function TrafficToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+/** A small on-map button to turn a layer (traffic, scales) on or off. */
+function LayerToggle({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
   return (
-    <MapControl position={ControlPosition.TOP_LEFT}>
-      <button
-        type="button"
-        aria-pressed={on}
-        onClick={onToggle}
-        className="m-2.5 rounded-sm bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-md hover:bg-slate-100"
-      >
-        Traffic: {on ? "On" : "Off"}
-      </button>
-    </MapControl>
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onToggle}
+      className="m-2.5 mr-0 rounded-sm bg-white px-3 py-1.5 text-sm font-medium text-slate-900 shadow-md hover:bg-slate-100"
+    >
+      {label}: {on ? "On" : "Off"}
+    </button>
   );
 }
 
@@ -250,6 +254,7 @@ function FlyToFocus({ focusSpot }: { focusSpot: FocusSpot | null }) {
 
 export default function SightingsMap({
   sightings,
+  scales = [],
   now,
   mode = "live",
   draft = null,
@@ -264,6 +269,7 @@ export default function SightingsMap({
   onConfirm,
   onNotThere,
   onAdjust,
+  onScaleReport,
   pending = false,
 }: Props) {
   const isHistory = mode === "history";
@@ -271,12 +277,14 @@ export default function SightingsMap({
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
   const [traffic, setTraffic] = useState(!isHistory);
+  const [showScales, setShowScales] = useState(true);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
   const [seenKey, setSeenKey] = useState<number | null>(null);
   if (selected && selected.key !== seenKey) {
     setSeenKey(selected.key);
     setOpenId(selected.id);
     setFocusPopupOpen(false);
+    if (scales.some((sc) => sc.id === selected.id)) setShowScales(true);
   }
   const [seenFocusKey, setSeenFocusKey] = useState<number | null>(null);
   if (focusSpot && focusSpot.key !== seenFocusKey) {
@@ -284,9 +292,12 @@ export default function SightingsMap({
     setOpenId(null);
     setFocusPopupOpen(false);
   }
-  const picked = selected ? sightings.find((s) => s.id === selected.id) : undefined;
+  const picked = selected
+    ? (sightings.find((s) => s.id === selected.id) ?? scales.find((sc) => sc.id === selected.id))
+    : undefined;
   const flyTarget = picked && selected ? { lat: picked.lat, lng: picked.lng, key: selected.key } : null;
   const open = sightings.find((s) => s.id === openId) ?? null;
+  const openScale = showScales ? (scales.find((sc) => sc.id === openId) ?? null) : null;
 
   if (!API_KEY) {
     return (
@@ -332,7 +343,16 @@ export default function SightingsMap({
       >
         <AlbertaOutline dark={dark} />
         {!isHistory && traffic ? <TrafficLayer /> : null}
-        {!isHistory ? <TrafficToggle on={traffic} onToggle={() => setTraffic((t) => !t)} /> : null}
+        {!isHistory ? (
+          <MapControl position={ControlPosition.TOP_LEFT}>
+            <div className="flex flex-wrap">
+              <LayerToggle label="Traffic" on={traffic} onToggle={() => setTraffic((t) => !t)} />
+              {scales.length ? (
+                <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
+              ) : null}
+            </div>
+          </MapControl>
+        ) : null}
         <NorthArrowControl />
         <LocateMeControl locating={locatingUser} onClick={onLocateMe} />
         <FlyToDraft draft={draft} focusKey={focusKey} />
@@ -366,6 +386,92 @@ export default function SightingsMap({
             </AdvancedMarker>
           );
         })}
+
+        {showScales
+          ? scales.map((sc) => (
+              <AdvancedMarker
+                key={sc.id}
+                position={{ lat: sc.lat, lng: sc.lng }}
+                zIndex={sc.status === "open" ? 4 : 3}
+                title={`${scaleTitle(sc)}: ${SCALE_STATUS_STYLES[sc.status].label}`}
+                anchorLeft="-50%"
+                anchorTop="-50%"
+                onClick={() => {
+                  setFocusPopupOpen(false);
+                  setOpenId(sc.id);
+                }}
+              >
+                <span
+                  className={`flex h-6 w-6 items-center justify-center rounded-md border-2 shadow-md ${
+                    sc.status === "open"
+                      ? "border-emerald-900 bg-emerald-500 text-white"
+                      : sc.status === "closed"
+                        ? "border-slate-950 bg-slate-700 text-white"
+                        : "border-slate-600 bg-white text-slate-700"
+                  }`}
+                >
+                  <ScaleIcon className="h-4 w-4" />
+                </span>
+              </AdvancedMarker>
+            ))
+          : null}
+
+        {openScale ? (
+          <InfoWindow
+            position={{ lat: openScale.lat, lng: openScale.lng }}
+            pixelOffset={[0, -14]}
+            onCloseClick={() => setOpenId(null)}
+            headerContent={<p className="font-semibold text-slate-900">{scaleTitle(openScale)}</p>}
+          >
+            <div className="space-y-1.5 text-sm text-slate-900">
+              <p className="text-xs text-slate-600">
+                {SCALE_KIND_LABELS[openScale.kind]} · {openScale.name}
+              </p>
+              <p>
+                <ScaleStatusLine scale={openScale} now={now} />
+              </p>
+              <ScaleUsualHours scale={openScale} now={now} />
+              {onScaleReport ? (
+                <p className="flex flex-wrap gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => onScaleReport(openScale.id, "open")}
+                    className="underline disabled:opacity-50"
+                  >
+                    It&apos;s open
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() => onScaleReport(openScale.id, "closed")}
+                    className="underline disabled:opacity-50"
+                  >
+                    It&apos;s closed
+                  </button>
+                </p>
+              ) : null}
+              <p className="flex flex-wrap gap-3">
+                <a
+                  className="text-blue-700 underline"
+                  href={googleMapsUrl(openScale.lat, openScale.lng)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open in Google Maps
+                </a>
+                <a
+                  className="text-blue-700 underline"
+                  href={SCALES_SOURCE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Official station list
+                </a>
+              </p>
+            </div>
+          </InfoWindow>
+        ) : null}
 
         {open ? (
           <InfoWindow

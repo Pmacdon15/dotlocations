@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { use, useMemo, useRef, useState, useTransition } from "react";
-import { type ActionResult, confirmStillThere, reportNotThere, reportSighting } from "@/app/actions";
+import { type ActionResult, confirmStillThere, reportNotThere, reportScaleStatus, reportSighting } from "@/app/actions";
 import { adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
@@ -19,8 +19,12 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
+import { currentScaleStatus, emptyPattern, type ScaleReportSummary, usualStatusAt } from "@/lib/scale-status";
+import { SCALES } from "@/lib/scales";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { MonitoredSources } from "./monitored-sources";
+import type { ScaleView } from "./scale-details";
+import { ScalesPanel } from "./scales-panel";
 import { useNow } from "./use-now";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
@@ -43,8 +47,15 @@ export type FocusSpot = {
   key: number;
 };
 
-export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: Promise<Fallible<Sighting[]>> }) {
+export function SightingsExplorer({
+  sightings: sightingsPromise,
+  scaleReports: scaleReportsPromise,
+}: {
+  sightings: Promise<Fallible<Sighting[]>>;
+  scaleReports: Promise<Fallible<ScaleReportSummary[]>>;
+}) {
   const { data: all, failed: loadFailed } = use(sightingsPromise);
+  const { data: scaleReports } = use(scaleReportsPromise);
   const now = useNow();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -71,6 +82,22 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
     }
     return out;
   }, [all, now]);
+
+  // Every scale shows even when its reports failed to load: just with no status.
+  const scales = useMemo<ScaleView[]>(() => {
+    const reports = new Map(scaleReports.map((r) => [r.scaleId, r]));
+    return SCALES.map((scale) => {
+      const r = reports.get(scale.id);
+      const pattern = r?.pattern ?? emptyPattern();
+      return {
+        ...scale,
+        latest: r?.latest ?? null,
+        pattern,
+        status: currentScaleStatus(r?.latest ?? null, now),
+        usual: usualStatusAt(pattern, now),
+      };
+    });
+  }, [scaleReports, now]);
 
   const nearby = useMemo(
     () => (focusSpot ? summarizeNearby(focusSpot, visible, nearbyRadiusKm) : null),
@@ -259,6 +286,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
       <div ref={mapRef} className="scroll-mt-4">
         <SightingsMap
           sightings={visible}
+          scales={scales}
           now={now}
           draft={draft}
           focusKey={focusKey}
@@ -281,6 +309,7 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           moving={moving}
           onConfirm={(id) => run(() => confirmStillThere(id))}
           onNotThere={(id) => run(() => reportNotThere(id))}
+          onScaleReport={(scaleId, status) => run(() => reportScaleStatus({ scaleId, status }))}
           onAdjust={(id) => {
             const s = visible.find((v) => v.id === id);
             if (s) startAdjust(s);
@@ -347,6 +376,14 @@ export function SightingsExplorer({ sightings: sightingsPromise }: { sightings: 
           onSubmit={(direction, note) => run(() => reportSighting({ ...draft, direction, note: note || null }))}
         />
       ) : null}
+
+      <ScalesPanel
+        scales={scales}
+        now={now}
+        pending={pending}
+        onReport={(scaleId, status) => run(() => reportScaleStatus({ scaleId, status }))}
+        onShowOnMap={showOnMap}
+      />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold">Current sightings</h2>
