@@ -8,7 +8,13 @@
 const VERSION = "v3";
 const STATIC_CACHE = `dotlocations-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
-const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/maskable-192.png", "/icons/icon.svg", "/icons/badge-96.png"];
+const PRECACHE = [
+  OFFLINE_URL,
+  "/icons/icon-192.png",
+  "/icons/maskable-192.png",
+  "/icons/icon.svg",
+  "/icons/badge-96.png",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
