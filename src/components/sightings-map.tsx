@@ -49,6 +49,8 @@ type Props = {
   selected: Selection | null;
   /** A focused location from "My location" or location search. */
   focusSpot: FocusSpot | null;
+  /** Radius (km) of the "Nearby DOT spots" search, drawn as a circle around focusSpot. */
+  nearbyRadiusKm?: number | null;
   /** Set while a sighting's pin is being moved; the draft pin is then its new spot. */
   moving?: Moving | null;
   locatingUser: boolean;
@@ -242,6 +244,52 @@ function FlyToSelected({ target }: { target: { lat: number; lng: number; key: nu
   return null;
 }
 
+/**
+ * Draws the "Nearby DOT spots" search radius as a circle around the focused
+ * location. It is not clickable, so map clicks still work inside it. When the
+ * radius changes for the same spot, the map zooms to fit the new circle.
+ */
+function NearbyRadius({ focusSpot, radiusKm, dark }: { focusSpot: FocusSpot; radiusKm: number; dark: boolean }) {
+  const map = useMap();
+  const circleRef = useRef<google.maps.Circle | null>(null);
+  const lastRef = useRef<{ key: number; radiusKm: number } | null>(null);
+  const { lat, lng, key } = focusSpot;
+
+  useEffect(() => {
+    if (!map) return;
+    const circle = new google.maps.Circle({ map, clickable: false, zIndex: 1 });
+    circleRef.current = circle;
+    return () => {
+      circle.setMap(null);
+      circleRef.current = null;
+    };
+  }, [map]);
+
+  useEffect(() => {
+    const circle = circleRef.current;
+    if (!map || !circle) return;
+    const color = dark ? "#f87171" : "#dc2626"; // red-400 on dark, red-600 on light
+    circle.setOptions({
+      center: { lat, lng },
+      radius: radiusKm * 1000,
+      strokeColor: color,
+      strokeOpacity: 0.8,
+      strokeWeight: 2,
+      fillColor: color,
+      fillOpacity: 0.06,
+    });
+    const last = lastRef.current;
+    lastRef.current = { key, radiusKm };
+    // Only refit when the user picks a new radius; a new focus spot uses FlyToFocus's zoom.
+    if (last && last.key === key && last.radiusKm !== radiusKm) {
+      const bounds = circle.getBounds();
+      if (bounds) map.fitBounds(bounds, 24);
+    }
+  }, [map, lat, lng, key, radiusKm, dark]);
+
+  return null;
+}
+
 /** Pans and zooms to the focused user or searched location whenever focusSpot.key changes. */
 function FlyToFocus({ focusSpot }: { focusSpot: FocusSpot | null }) {
   const map = useMap();
@@ -266,6 +314,7 @@ export default function SightingsMap({
   focusKey = 0,
   selected,
   focusSpot,
+  nearbyRadiusKm = null,
   moving = null,
   locatingUser,
   onLocateMe,
@@ -367,6 +416,9 @@ export default function SightingsMap({
         <FlyToDraft draft={draft} focusKey={focusKey} />
         <FlyToSelected target={flyTarget} />
         <FlyToFocus focusSpot={focusSpot} />
+        {focusSpot && nearbyRadiusKm ? (
+          <NearbyRadius focusSpot={focusSpot} radiusKm={nearbyRadiusKm} dark={dark} />
+        ) : null}
 
         {sightings.map((s) => {
           const active = s.state === "active";
