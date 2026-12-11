@@ -49,7 +49,7 @@ export function buildSiteJsonLd(): JsonLdObject {
           "Live map of DOT and CVSE check locations across Alberta",
           "Anonymous community reporting with no account required",
           "12-hour automatic sighting lifecycle with live confirmation votes",
-          "Live Google Earth and Google My Maps KML feed",
+          "Open/closed status and usual hours for Alberta weigh scales",
         ],
       },
     ],
@@ -78,14 +78,6 @@ export function buildHomeJsonLd(): JsonLdObject {
             box: "49.0 -120.0 60.0 -110.0",
           },
         },
-        distribution: [
-          {
-            "@type": "DataDownload",
-            encodingFormat: "application/vnd.google-earth.kml+xml",
-            contentUrl: `${SITE_URL}/sightings.kml`,
-            name: "Alberta DOT Live Sightings KML Feed",
-          },
-        ],
       },
     ],
   };

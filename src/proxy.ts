@@ -51,7 +51,7 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
 export const config = {
   matcher: [
     // Skip Next internals, static files and Workflow's internal routes.
-    // Intentionally include /sightings.kml and /sitemap.xml so AI crawler rate limits apply to them too.
+    // Intentionally include /sitemap.xml so AI crawler rate limits apply to it too.
     "/((?!_next|\\.well-known/workflow/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|webmanifest)).*)",
     "/(api|trpc)(.*)",
   ],

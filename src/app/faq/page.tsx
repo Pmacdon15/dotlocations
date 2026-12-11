@@ -12,7 +12,7 @@ export const ensureStatic = "navigation";
 export const metadata = buildPageMetadata({
   title: "FAQ",
   description:
-    "Frequently asked questions about AB DOT Watch: pin timers, anonymous Alberta DOT and CVSE sighting reports, live Google Maps KML feed, and highway coverage.",
+    "Frequently asked questions about AB DOT Watch: pin timers, anonymous Alberta DOT and CVSE sighting reports, weigh scale status, and highway coverage.",
   path: "/faq",
 });
 

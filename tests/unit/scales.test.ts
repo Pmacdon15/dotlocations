@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { isInAlberta } from "@/lib/geo";
 import { mentionsAlbertaPlace, shouldParsePost } from "@/lib/ingest/prefilter";
 import { isAcceptedScaleReport } from "@/lib/ingest/sources";
-import { buildKml } from "@/lib/kml";
 import { SCALE_MAX_FROM_OFFICIAL_M, scaleMoveProblem } from "@/lib/move-rules";
 import {
   cellLabel,
@@ -115,27 +114,6 @@ describe("scale posts", () => {
   });
 });
 
-describe("scales in the KML feed", () => {
-  it("lists every scale with its fresh status", () => {
-    const kml = buildKml([], NOW, [
-      {
-        scaleId: "coutts-vis",
-        latest: { status: "open", at: ago(10 * 60 * 1000), source: "manual", postUrl: null },
-        pattern: emptyPattern(),
-      },
-      {
-        scaleId: "leduc-vis",
-        latest: { status: "closed", at: ago(STATUS_FRESH_FOR_MS + 1), source: "manual", postUrl: null },
-        pattern: emptyPattern(),
-      },
-    ]);
-    expect(kml.match(/<Placemark>/g)).toHaveLength(SCALES.length);
-    expect(kml).toContain("Coutts scale (Hwy 4) (open)");
-    expect(kml).toContain("#scale_open");
-    expect(kml).toContain("<name>Leduc scale (Hwy 2)</name>");
-  });
-});
-
 describe("adjusting a scale's location", () => {
   const official = { lat: 49.00551, lng: -111.97562 }; // Coutts VIS
   const check = (to: { lat: number; lng: number }, from = official) => ({
@@ -163,13 +141,5 @@ describe("adjusting a scale's location", () => {
       /Someone just adjusted/,
     );
     expect(scaleMoveProblem(check({ lat: 50, lng: -125 }))).toMatch(/inside Alberta/);
-  });
-
-  it("puts an adjusted scale at its new spot in the KML feed", () => {
-    const kml = buildKml([], NOW, [
-      { scaleId: "coutts-vis", latest: null, pattern: emptyPattern(), position: { lat: 49.007, lng: -111.976 } },
-    ]);
-    expect(kml).toContain("<coordinates>-111.976,49.007,0</coordinates>");
-    expect(kml).not.toContain("<coordinates>-111.97562,49.00551,0</coordinates>");
   });
 });
