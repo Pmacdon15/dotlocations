@@ -57,14 +57,6 @@ export default function HomePage() {
         there&rdquo; turns it red again. To report one, tap &ldquo;Report a sighting near me&rdquo; or just tap the map,
         then drag the pin to the exact spot — no account or location sharing needed.
       </p>
-
-      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-        Want every pin in Google&apos;s apps? Load{" "}
-        <a className="underline" href="/sightings.kml">
-          this live KML feed
-        </a>{" "}
-        into Google My Maps or Google Earth.
-      </p>
     </main>
   );
 }
