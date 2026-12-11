@@ -308,6 +308,7 @@ export function SightingsExplorer({
           focusKey={focusKey}
           selected={selected}
           focusSpot={focusSpot}
+          nearbyRadiusKm={nearbyRadiusKm}
           locatingUser={locatingFocus}
           onLocateMe={locateMe}
           onClearFocus={clearFocus}

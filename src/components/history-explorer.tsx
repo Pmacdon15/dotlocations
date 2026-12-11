@@ -772,6 +772,7 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
           now={selectedMs}
           selected={selected}
           focusSpot={focusSpot}
+          nearbyRadiusKm={view === "timeline" ? nearbyRadiusKm : null}
           locatingUser={locatingFocus}
           onLocateMe={locateMe}
           onClearFocus={clearFocus}
