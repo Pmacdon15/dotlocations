@@ -412,7 +412,7 @@ export default function SightingsMap({
                 }}
               >
                 <span
-                  className={`flex h-6 w-6 items-center justify-center rounded-md border-2 shadow-md ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-md border-2 shadow-md ${
                     sc.status === "open"
                       ? "border-emerald-900 bg-emerald-500 text-white"
                       : sc.status === "closed"
@@ -420,7 +420,7 @@ export default function SightingsMap({
                         : "border-slate-600 bg-white text-slate-700"
                   }`}
                 >
-                  <ScaleIcon className="h-4 w-4" />
+                  <ScaleIcon className="h-5 w-5" />
                 </span>
               </AdvancedMarker>
             ))
@@ -429,7 +429,7 @@ export default function SightingsMap({
         {openScale ? (
           <InfoWindow
             position={{ lat: openScale.lat, lng: openScale.lng }}
-            pixelOffset={[0, -14]}
+            pixelOffset={[0, -16]}
             onCloseClick={() => setOpenId(null)}
             headerContent={<p className="font-semibold text-slate-900">{scaleTitle(openScale)}</p>}
           >
