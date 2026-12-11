@@ -28,6 +28,7 @@ import type { ScaleView } from "./scale-details";
 import { ScalesPanel } from "./scales-panel";
 import type { AlertZone } from "./sightings-map";
 import { useNow } from "./use-now";
+import { useShowAlertArea } from "./use-show-alert-area";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
@@ -72,6 +73,7 @@ export function SightingsExplorer({
   const [selected, setSelected] = useState<Selection | null>(null);
   const [focusSpot, setFocusSpot] = useState<FocusSpot | null>(null);
   const [alertZone, setAlertZone] = useState<AlertZone | null>(null);
+  const [showAlertArea, toggleAlertArea] = useShowAlertArea();
   const [alertPreset, setAlertPreset] = useState<AlertPresetRequest | null>(null);
   const [userCoords, setUserCoords] = useState<Draft | null>(null);
   const [locatingFocus, setLocatingFocus] = useState(false);
@@ -328,6 +330,8 @@ export function SightingsExplorer({
           focusSpot={focusSpot}
           nearbyRadiusKm={nearbyRadiusKm}
           alertZone={alertZone}
+          showAlertArea={showAlertArea}
+          onToggleAlertArea={toggleAlertArea}
           locatingUser={locatingFocus}
           onLocateMe={locateMe}
           onClearFocus={clearFocus}
@@ -393,6 +397,16 @@ export function SightingsExplorer({
           presetRequest={alertPreset}
           onAlertZoneChange={setAlertZone}
         />
+        {alertZone ? (
+          <button
+            type="button"
+            aria-pressed={showAlertArea}
+            onClick={toggleAlertArea}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+          >
+            {showAlertArea ? "Hide radius on map" : "Show radius on map"}
+          </button>
+        ) : null}
         <span className="text-xs text-slate-500 dark:text-slate-400">
           or tap anywhere on the map — sharing your location is optional.
         </span>
