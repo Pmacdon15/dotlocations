@@ -3,11 +3,15 @@
 import { updateTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
+import { SCALES_TAG } from "@/dal/scales";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { authEnabled } from "@/lib/auth-config";
 import { clientHash } from "@/lib/client-hash";
 import { DIRECTIONS, isInAlberta } from "@/lib/geo";
+import { recordScaleReport } from "@/lib/record-scale-report";
 import { confirmSighting, markNotThere, recentReportCount, recordSighting } from "@/lib/record-sighting";
+import { SCALE_STATUSES } from "@/lib/scale-status";
+import { getScale, scaleTitle } from "@/lib/scales";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -118,4 +122,36 @@ async function reportNotThereUnsafe(sightingId: string): Promise<ActionResult> {
 
   updateTag(SIGHTINGS_TAG);
   return { ok: true, message: 'Thanks. It\'s greyed out now. If someone taps "Still there", it turns red again.' };
+}
+
+const scaleReportSchema = z.object({
+  scaleId: z.string().max(80),
+  status: z.enum(SCALE_STATUSES),
+});
+
+export async function reportScaleStatus(input: z.input<typeof scaleReportSchema>): Promise<ActionResult> {
+  return safely("reportScaleStatus", () => reportScaleStatusUnsafe(input));
+}
+
+async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>): Promise<ActionResult> {
+  const parsed = scaleReportSchema.safeParse(input);
+  const scale = parsed.success ? getScale(parsed.data.scaleId) : undefined;
+  if (!parsed.success || !scale) return { ok: false, error: "Unknown scale." };
+  const { status } = parsed.data;
+
+  const hash = await clientHash();
+  const limited = await checkRateLimit(hash);
+  if (limited) return { ok: false, error: limited };
+
+  const outcome = await recordScaleReport({
+    scaleId: scale.id,
+    status,
+    source: "manual",
+    userId: await currentUserId(),
+    clientHash: hash,
+  });
+  if (outcome.status === "repeat") return { ok: true, message: `You've already said that. Thanks!` };
+
+  updateTag(SCALES_TAG);
+  return { ok: true, message: `Thanks. ${scaleTitle(scale)} is marked ${status} for the next 3 hours.` };
 }

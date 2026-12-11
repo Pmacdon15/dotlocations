@@ -145,11 +145,16 @@ export async function markNotThere(input: {
   return { status: "recorded" };
 }
 
+/** Sighting reports, confirmations and scale reports from one person in the last `minutes`. */
 export async function recentReportCount(clientHash: string, minutes: number) {
   const rows = (await sql()`
-    select count(*)::int as n from reports
-    where client_hash = ${clientHash}
-      and created_at > now() - make_interval(mins => ${minutes})
+    select (
+      (select count(*) from reports
+       where client_hash = ${clientHash} and created_at > now() - make_interval(mins => ${minutes}))
+      +
+      (select count(*) from scale_reports
+       where client_hash = ${clientHash} and created_at > now() - make_interval(mins => ${minutes}))
+    )::int as n
   `) as { n: number }[];
   return rows[0]?.n ?? 0;
 }

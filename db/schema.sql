@@ -57,6 +57,33 @@ CREATE TABLE sighting_moves (
 CREATE INDEX sighting_moves_sighting_idx ON sighting_moves (sighting_id, created_at DESC);
 CREATE INDEX sighting_moves_client_idx ON sighting_moves (client_hash, created_at DESC);
 
+CREATE TABLE scale_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  scale_id text NOT NULL,  -- an id from src/lib/scales.ts
+  status text NOT NULL CHECK (status IN ('open', 'closed')),
+  source text NOT NULL CHECK (source IN ('manual', 'facebook', 'reddit', 'x', 'instagram', 'threads', 'bluesky', 'tiktok')),
+  user_id text,        -- Clerk user id, only when signed in; never shown publicly
+  client_hash text,    -- salted hash of the IP, for rate limiting only
+  post_url text,       -- link to the social post it came from
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX scale_reports_scale_created_idx ON scale_reports (scale_id, created_at DESC);
+CREATE INDEX scale_reports_client_idx ON scale_reports (client_hash, created_at DESC);
+
+CREATE TABLE scale_moves (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  scale_id text NOT NULL,  -- an id from src/lib/scales.ts; the newest move is where it shows
+  from_lat double precision NOT NULL,
+  from_lng double precision NOT NULL,
+  to_lat double precision NOT NULL,
+  to_lng double precision NOT NULL,
+  user_id text,        -- Clerk user id, only when signed in; never shown publicly
+  client_hash text,    -- salted hash of the IP, for rate limiting only
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX scale_moves_scale_idx ON scale_moves (scale_id, created_at DESC);
+CREATE INDEX scale_moves_client_idx ON scale_moves (client_hash, created_at DESC);
+
 CREATE TABLE ai_bot_rate_limits (
   bot_key text NOT NULL,
   window_start timestamptz NOT NULL,

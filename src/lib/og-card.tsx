@@ -103,7 +103,7 @@ export function renderOgCard() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "row", gap: "14px", flexWrap: "wrap" }}>
-          {["Real-Time Pins", "100% Anonymous", "12h Live Lifecycle", "Google Earth KML"].map((badge) => (
+          {["Real-Time Pins", "100% Anonymous", "12h Live Lifecycle", "Weigh Scale Status"].map((badge) => (
             <div
               key={badge}
               style={{

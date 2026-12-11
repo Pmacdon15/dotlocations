@@ -1,4 +1,5 @@
 import type { Source } from "@/lib/ingest/sources";
+import { SCALES, scaleSearchNames } from "@/lib/scales";
 
 /**
  * Free, deterministic first pass: skip posts that don't mention a relevant
@@ -18,10 +19,24 @@ const ALBERTA_NAMED_ROADS =
 const ALBERTA_PLACES =
   /\b(alberta|yyc|yeg|calgary|edmonton|red\s?deer|lethbridge|medicine\s?hat|grande\s?prairie|airdrie|leduc|nisku|okotoks|cochrane|camrose|brooks|lloydminster|fort\s?mac(murray)?|high\s?river|olds|didsbury|innisfail|lacombe|ponoka|wetaskiwin|st\.?\s?albert|sherwood\s?park|spruce\s?grove|stony\s?plain|acheson|strathmore|canmore|banff|hinton|edson|whitecourt|athabasca|vegreville|vermilion|wainwright|drumheller|crossfield|carstairs|sundre|rocky\s?mountain\s?house|taber|claresholm|fort\s?macleod|pincher\s?creek|cardston|coaldale|bonnyville|cold\s?lake|slave\s?lake|peace\s?river|high\s?level|valleyview|beaumont|devon|morinville|gibbons|redwater|fort\s?saskatchewan|balzac|chestermere|blackfalds|sylvan\s?lake|penhold|bowden|nanton|vulcan)\b/i;
 
-const DOT_ENFORCEMENT_PATTERN =
-  /\b(dot|cvse|check\s?stops?|sting|blitz|scales?|weigh\s?stations?|commercial\s+vehicle|cves|inspections?|sheriffs?|pulling\s+(over|in|trucks))\b/i;
+/** Towns the fixed weigh scales are named after (Coutts, Burmis, Balzac…). */
+const SCALE_PLACES = new RegExp(
+  `\\b(${[...new Set(SCALES.flatMap(scaleSearchNames))]
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s?"))
+    .join("|")})\\b`,
+  "i",
+);
 
-const ROAD_PATTERNS = [...HIGHWAY_AND_STREET_PATTERNS, ALBERTA_NAMED_ROADS, DOT_ENFORCEMENT_PATTERN, ALBERTA_PLACES];
+const DOT_ENFORCEMENT_PATTERN =
+  /\b(dot|cvse|check\s?stops?|sting|blitz|scales?|weigh\s?stations?|weigh\s?scales?|commercial\s+vehicle|cves|inspections?|sheriffs?|pulling\s+(over|in|trucks))\b/i;
+
+const ROAD_PATTERNS = [
+  ...HIGHWAY_AND_STREET_PATTERNS,
+  ALBERTA_NAMED_ROADS,
+  DOT_ENFORCEMENT_PATTERN,
+  ALBERTA_PLACES,
+  SCALE_PLACES,
+];
 
 export function mentionsAlbertaRoad(text: string | null | undefined): boolean {
   if (!text) return false;
@@ -35,13 +50,16 @@ export function mentionsDotEnforcement(text: string | null | undefined): boolean
 
 export function mentionsAlbertaPlace(text: string | null | undefined): boolean {
   if (!text) return false;
-  return ALBERTA_PLACES.test(text) || ALBERTA_NAMED_ROADS.test(text);
+  return ALBERTA_PLACES.test(text) || ALBERTA_NAMED_ROADS.test(text) || SCALE_PLACES.test(text);
 }
 
 export function mentionsRoadOrLocation(text: string | null | undefined): boolean {
   if (!text) return false;
   return (
-    HIGHWAY_AND_STREET_PATTERNS.some((p) => p.test(text)) || ALBERTA_NAMED_ROADS.test(text) || ALBERTA_PLACES.test(text)
+    HIGHWAY_AND_STREET_PATTERNS.some((p) => p.test(text)) ||
+    ALBERTA_NAMED_ROADS.test(text) ||
+    ALBERTA_PLACES.test(text) ||
+    SCALE_PLACES.test(text)
   );
 }
 

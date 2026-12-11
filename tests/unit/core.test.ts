@@ -9,7 +9,6 @@ import {
   northArrowRotation,
 } from "@/lib/geo";
 import { mentionsAlbertaRoad, shouldParsePost } from "@/lib/ingest/prefilter";
-import { buildKml } from "@/lib/kml";
 import { ACTIVE_FOR_MS, sightingState, timeAgo, VISIBLE_FOR_MS } from "@/lib/lifecycle";
 
 const HOUR = 60 * 60 * 1000;
@@ -109,61 +108,5 @@ describe("prefilter", () => {
     expect(shouldParsePost("DOT inspection blitz on I-80 in Wyoming", { requireAlbertaContext: true })).toBe(false);
     expect(shouldParsePost("DOT blitz on QE2 south of Red Deer right now", { requireAlbertaContext: true })).toBe(true);
     expect(shouldParsePost("CVSE pulling trucks on Deerfoot NB", { requireAlbertaContext: true })).toBe(true);
-  });
-});
-
-describe("kml", () => {
-  it("includes visible sightings and drops gone ones", () => {
-    const kml = buildKml(
-      [
-        {
-          id: "a",
-          lat: 51,
-          lng: -114,
-          label: "Hwy 2 & <Leduc>",
-          road: null,
-          direction: "SB",
-          lastConfirmedAt: ago(HOUR),
-          confirmationCount: 2,
-        },
-        {
-          id: "b",
-          lat: 52,
-          lng: -113,
-          label: null,
-          road: "Hwy 16",
-          direction: null,
-          lastConfirmedAt: ago(6 * HOUR),
-          confirmationCount: 1,
-        },
-        {
-          id: "c",
-          lat: 53,
-          lng: -112,
-          label: "old",
-          road: null,
-          direction: null,
-          lastConfirmedAt: ago(13 * HOUR),
-          confirmationCount: 1,
-        },
-        {
-          id: "d",
-          lat: 53,
-          lng: -113,
-          label: "voted gone",
-          road: null,
-          direction: null,
-          lastConfirmedAt: ago(HOUR),
-          confirmationCount: 1,
-          notThereVotes: 1,
-        },
-      ],
-      NOW,
-    );
-    expect(kml).toContain("Hwy 2 &amp; &lt;Leduc&gt; SB");
-    expect(kml).toContain("(unconfirmed) Hwy 16");
-    expect(kml).toContain("<coordinates>-114,51,0</coordinates>");
-    expect(kml).not.toContain(">old<");
-    expect(kml).toContain("(unconfirmed) voted gone");
   });
 });

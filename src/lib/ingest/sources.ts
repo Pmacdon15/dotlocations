@@ -515,6 +515,18 @@ export function isAcceptedSighting(
   return parsed.is_dot_sighting && parsed.confidence >= (source?.minConfidence ?? DEFAULT_MIN_CONFIDENCE);
 }
 
+/** True when a parsed post says a known scale is open or closed, confidently enough for `source`. */
+export function isAcceptedScaleReport(
+  parsed: { scale_id: string | null; scale_status: "open" | "closed" | null; confidence: number },
+  source: Pick<SourceBase, "minConfidence"> | undefined,
+): boolean {
+  return (
+    parsed.scale_id !== null &&
+    parsed.scale_status !== null &&
+    parsed.confidence >= (source?.minConfidence ?? DEFAULT_MIN_CONFIDENCE)
+  );
+}
+
 /** True when `source` should be polled on the 0-based `pollIndex` hourly tick. */
 export function shouldPollSource(source: Source, pollIndex: number): boolean {
   if (!source.enabled) return false;

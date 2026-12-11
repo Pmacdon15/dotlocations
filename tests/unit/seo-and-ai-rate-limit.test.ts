@@ -194,7 +194,8 @@ describe("robots.txt, manifest, and JSON-LD SEO", () => {
     ]);
 
     expect(JSON.stringify(site)).toContain(SITE_URL);
-    expect(JSON.stringify(home)).toContain(`${SITE_URL}/sightings.kml`);
+    expect(JSON.stringify(home)).toContain("Dataset");
+    expect(JSON.stringify(home)).not.toContain("kml");
     expect(JSON.stringify(home)).not.toContain("FAQPage");
     expect(JSON.stringify(faq)).toContain("FAQPage");
     expect(JSON.stringify(faq)).toContain(`${SITE_URL}/faq`);

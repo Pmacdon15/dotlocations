@@ -6,7 +6,7 @@ export const SITE_NAME = "AB DOT Watch";
 export const SITE_ALTERNATE_NAMES = ["Alberta DOT Watch", "Alberta DOT Locations"] as const;
 export const SITE_TITLE = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map";
 export const SITE_DESCRIPTION =
-  "Live community map of DOT, CVSE, commercial vehicle inspection, and weigh scale check locations across Alberta highways. Anonymous real-time sightings and live KML feed.";
+  "Live community map of DOT, CVSE, commercial vehicle inspection, and weigh scale check locations across Alberta highways. Anonymous real-time sightings and weigh scale status.";
 export const SITE_OG_ALT = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map (abdotwatch.com)";
 
 export const SITE_KEYWORDS = [
@@ -25,7 +25,7 @@ export const SITE_KEYWORDS = [
   "Red Deer DOT checks",
   "Alberta trucking map",
   "live DOT sightings Alberta",
-  "Alberta DOT KML",
+  "Alberta weigh scales open",
 ];
 
 export type FaqItem = {
@@ -45,9 +45,14 @@ export const SITE_FAQS: readonly FaqItem[] = [
       "Yes. Anyone can report, confirm, or adjust a sighting with no account and no location sharing required. Other visitors only ever see the pin location, road direction, optional note, and timestamp — never who submitted it.",
   },
   {
-    question: "How do I view live Alberta DOT pins in Google Maps or Google Earth?",
+    question: "How do I navigate to a DOT pin or scale in Google Maps?",
     answer:
-      'Every sighting card includes a direct "Open in Google Maps" link, and you can subscribe to the live KML feed at https://abdotwatch.com/sightings.kml in Google My Maps or Google Earth.',
+      'Every sighting card and scale popup has an "Open in Google Maps" link that drops a pin on the spot, ready to navigate.',
+  },
+  {
+    question: "How do the weigh scale icons work?",
+    answer:
+      'The square icons are Alberta\'s fixed commercial vehicle scales: the staffed vehicle inspection stations and the unstaffed scale sites from the Government of Alberta\'s official station list. Tap one and choose "It\'s open" or "It\'s closed" when you pass it. Green means someone reported it open in the last 3 hours, dark means closed, and white means nobody has said. Posts like "Balzac scales open" from the social groups we monitor count too. Reports from the last 90 days build each scale\'s usual hours, so you can see when it tends to be open.',
   },
   {
     question: "Which Alberta highways and cities does AB DOT Watch cover?",

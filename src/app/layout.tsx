@@ -30,9 +30,6 @@ export const metadata: Metadata = {
   category: "transportation",
   alternates: {
     canonical: "/",
-    types: {
-      "application/vnd.google-earth.kml+xml": "/sightings.kml",
-    },
   },
   openGraph: {
     type: "website",

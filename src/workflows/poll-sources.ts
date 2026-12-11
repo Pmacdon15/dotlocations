@@ -1,7 +1,14 @@
 import { sleep } from "workflow";
 import type { Place } from "@/lib/ingest/geocode";
 import type { SocialPost } from "@/lib/ingest/scrapecreators";
-import { isAcceptedSighting, PLATFORM_LABELS, SOURCES, type Source, shouldPollSource } from "@/lib/ingest/sources";
+import {
+  isAcceptedScaleReport,
+  isAcceptedSighting,
+  PLATFORM_LABELS,
+  SOURCES,
+  type Source,
+  shouldPollSource,
+} from "@/lib/ingest/sources";
 
 /**
  * Polls enabled sources on their configured hourly cadences, `polls` times.
@@ -135,7 +142,10 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
   return { candidates, baselined, stale, prefiltered };
 }
 
-type Outcome = "duplicate" | "stale" | "prefiltered" | "not_sighting" | "no_location" | "pinned";
+type Outcome = "duplicate" | "stale" | "prefiltered" | "not_sighting" | "no_location" | "pinned" | "scale_status";
+
+/** A sighting this close to the scale a post is about is the scale itself, not a second spot. */
+const SAME_AS_SCALE_M = 1500;
 
 async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   "use step";
@@ -147,6 +157,9 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { safePostUrl } = await import("@/lib/ingest/scrapecreators");
+  const { recordScaleReport } = await import("@/lib/record-scale-report");
+  const { getScale } = await import("@/lib/scales");
+  const { distanceMeters } = await import("@/lib/geo");
   const db = sql();
   const sourceId = source.id;
   const postUrl = safePostUrl(post.permalink, source.platform);
@@ -187,7 +200,20 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   if (!shouldParsePost(post.text, source)) return save("prefiltered");
 
   const parsed = await parsePost(post.text ?? "", sourceContext);
-  if (!isAcceptedSighting(parsed, source)) return save("not_sighting", parsed);
+
+  // "Balzac scales open": a status for a known scale, not a new pin.
+  const scale = isAcceptedScaleReport(parsed, source) && parsed.scale_id ? getScale(parsed.scale_id) : undefined;
+  if (scale && parsed.scale_status) {
+    await recordScaleReport({
+      scaleId: scale.id,
+      status: parsed.scale_status,
+      source: source.platform,
+      postUrl,
+      reportedAt: postedAt,
+    });
+  }
+
+  if (!isAcceptedSighting(parsed, source)) return save(scale ? "scale_status" : "not_sighting", parsed);
 
   const query =
     parsed.geocode_query ?? [parsed.road, parsed.nearest_cross_street_or_town, "Alberta"].filter(Boolean).join(", ");
@@ -198,7 +224,8 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
     return null;
   });
   place ??= query ? await geocodeInAlberta(query) : null;
-  if (!place) return save("no_location", parsed);
+  if (!place) return save(scale ? "scale_status" : "no_location", parsed);
+  if (scale && distanceMeters(place, scale) < SAME_AS_SCALE_M) return save("scale_status", parsed);
 
   const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
     .filter(Boolean)
