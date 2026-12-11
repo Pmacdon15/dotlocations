@@ -135,6 +135,30 @@ function AlertRadiusCircle({ zone, dark }: { zone: AlertZone; dark: boolean }) {
   return null;
 }
 
+const ALERT_AREA_KEY = "dotlocations:show-alert-area";
+
+/** Whether the user wants their alert radius drawn on the map; remembered between visits. */
+function useShowAlertArea(): [boolean, () => void] {
+  const [show, setShow] = useState(() => {
+    try {
+      return localStorage.getItem(ALERT_AREA_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () =>
+    setShow((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(ALERT_AREA_KEY, next ? "1" : "0");
+      } catch {
+        // Storage blocked: the choice just lasts for this visit.
+      }
+      return next;
+    });
+  return [show, toggle];
+}
+
 /** Google's live traffic layer (road colours). Not clickable, so markers and map clicks still work. */
 function TrafficLayer() {
   const map = useMap();
@@ -365,6 +389,9 @@ export default function SightingsMap({
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
   const [traffic, setTraffic] = useState(!isHistory);
   const [showScales, setShowScales] = useState(true);
+  const [showAlertArea, toggleAlertArea] = useShowAlertArea();
+  // While a spot's "Nearby" circle is up, the alert circle would only clutter it, so it steps aside.
+  const nearbyCircleShown = Boolean(focusSpot && nearbyRadiusKm);
   // Open the picked sighting's popup (adjusting state during render, not in an effect).
   const [seenKey, setSeenKey] = useState<number | null>(null);
   if (selected && selected.key !== seenKey) {
@@ -430,7 +457,9 @@ export default function SightingsMap({
       >
         <AlbertaOutline dark={dark} />
         {heatPoints ? <HeatmapOverlay points={heatPoints} /> : null}
-        {!isHistory && alertZone ? <AlertRadiusCircle zone={alertZone} dark={dark} /> : null}
+        {!isHistory && alertZone && showAlertArea && !nearbyCircleShown ? (
+          <AlertRadiusCircle zone={alertZone} dark={dark} />
+        ) : null}
         {!isHistory && traffic ? <TrafficLayer /> : null}
         {!isHistory ? (
           <MapControl position={ControlPosition.TOP_LEFT}>
@@ -439,6 +468,7 @@ export default function SightingsMap({
               {scales.length ? (
                 <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
               ) : null}
+              {alertZone ? <LayerToggle label="Alert area" on={showAlertArea} onToggle={toggleAlertArea} /> : null}
             </div>
           </MapControl>
         ) : null}
