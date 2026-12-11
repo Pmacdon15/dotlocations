@@ -19,6 +19,8 @@ export type ScaleView = Scale & {
   latest: LatestScaleReport | null;
   pattern: ScalePattern;
   usual: UsualStatus;
+  /** Moved by visitors away from the official coordinates. */
+  adjusted: boolean;
 };
 
 export const SCALE_STATUS_STYLES: Record<CurrentScaleStatus, { dot: string; text: string; label: string }> = {

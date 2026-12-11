@@ -40,3 +40,14 @@ export function moveProblem(c: MoveCheck): string | null {
   }
   return null;
 }
+
+/** A scale can only be adjusted this far from its official coordinates. */
+export const SCALE_MAX_FROM_OFFICIAL_M = 3_000;
+
+/** Like moveProblem, plus the scale must stay near its official spot. */
+export function scaleMoveProblem(c: MoveCheck & { official: { lat: number; lng: number } }): string | null {
+  if (isInAlberta(c.to.lat, c.to.lng) && distanceMeters(c.official, c.to) > SCALE_MAX_FROM_OFFICIAL_M) {
+    return `Scales can only be adjusted within ${SCALE_MAX_FROM_OFFICIAL_M / 1000} km of the official location.`;
+  }
+  return moveProblem(c);
+}

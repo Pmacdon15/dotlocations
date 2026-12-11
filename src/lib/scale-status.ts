@@ -35,6 +35,8 @@ export type ScaleReportSummary = {
   scaleId: string;
   latest: LatestScaleReport | null;
   pattern: ScalePattern;
+  /** Where visitors last moved it with "Adjust location"; null at its official spot. */
+  position?: { lat: number; lng: number } | null;
 };
 
 export type CurrentScaleStatus = ScaleStatus | "unknown";

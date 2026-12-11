@@ -3,6 +3,7 @@ import { isInAlberta } from "@/lib/geo";
 import { mentionsAlbertaPlace, shouldParsePost } from "@/lib/ingest/prefilter";
 import { isAcceptedScaleReport } from "@/lib/ingest/sources";
 import { buildKml } from "@/lib/kml";
+import { SCALE_MAX_FROM_OFFICIAL_M, scaleMoveProblem } from "@/lib/move-rules";
 import {
   cellLabel,
   currentScaleStatus,
@@ -132,5 +133,43 @@ describe("scales in the KML feed", () => {
     expect(kml).toContain("Coutts scale (Hwy 4) (open)");
     expect(kml).toContain("#scale_open");
     expect(kml).toContain("<name>Leduc scale (Hwy 2)</name>");
+  });
+});
+
+describe("adjusting a scale's location", () => {
+  const official = { lat: 49.00551, lng: -111.97562 }; // Coutts VIS
+  const check = (to: { lat: number; lng: number }, from = official) => ({
+    official,
+    from,
+    to,
+    myRecentMoves: 0,
+    movedByOtherRecently: false,
+  });
+
+  it("allows a small correction near the official spot", () => {
+    expect(scaleMoveProblem(check({ lat: 49.008, lng: -111.977 }))).toBeNull();
+  });
+
+  it("keeps the scale within 3 km of the official spot, even after earlier moves", () => {
+    const far = { lat: official.lat + 0.04, lng: official.lng }; // about 4.4 km north
+    expect(scaleMoveProblem(check(far))).toMatch(/within 3 km of the official location/);
+    const nearPrevious = { lat: official.lat + 0.025, lng: official.lng };
+    expect(scaleMoveProblem(check(far, nearPrevious))).toMatch(/within 3 km/);
+    expect(SCALE_MAX_FROM_OFFICIAL_M).toBe(3000);
+  });
+
+  it("keeps the usual move limits", () => {
+    expect(scaleMoveProblem({ ...check({ lat: 49.008, lng: -111.977 }), movedByOtherRecently: true })).toMatch(
+      /Someone just adjusted/,
+    );
+    expect(scaleMoveProblem(check({ lat: 50, lng: -125 }))).toMatch(/inside Alberta/);
+  });
+
+  it("puts an adjusted scale at its new spot in the KML feed", () => {
+    const kml = buildKml([], NOW, [
+      { scaleId: "coutts-vis", latest: null, pattern: emptyPattern(), position: { lat: 49.007, lng: -111.976 } },
+    ]);
+    expect(kml).toContain("<coordinates>-111.976,49.007,0</coordinates>");
+    expect(kml).not.toContain("<coordinates>-111.97562,49.00551,0</coordinates>");
   });
 });

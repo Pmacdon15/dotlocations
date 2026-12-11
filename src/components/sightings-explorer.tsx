@@ -4,13 +4,13 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { use, useMemo, useRef, useState, useTransition } from "react";
 import { type ActionResult, confirmStillThere, reportNotThere, reportScaleStatus, reportSighting } from "@/app/actions";
-import { adjustSightingLocation } from "@/app/move-actions";
+import { adjustScaleLocation, adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
 import type { Fallible } from "@/lib/fallback";
 import { DIRECTIONS, type Direction, distanceMeters, googleMapsUrl, isInAlberta } from "@/lib/geo";
 import { notThereText, sightingState, timeAgo } from "@/lib/lifecycle";
 import type { LocationSuggestion } from "@/lib/location-search";
-import { MOVE_RULES } from "@/lib/move-rules";
+import { MOVE_RULES, SCALE_MAX_FROM_OFFICIAL_M } from "@/lib/move-rules";
 import {
   compassDirection,
   DEFAULT_NEARBY_RADIUS_KM,
@@ -20,7 +20,7 @@ import {
   summarizeNearby,
 } from "@/lib/nearby";
 import { currentScaleStatus, emptyPattern, type ScaleReportSummary, usualStatusAt } from "@/lib/scale-status";
-import { SCALES } from "@/lib/scales";
+import { SCALES, scaleTitle } from "@/lib/scales";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { MonitoredSources } from "./monitored-sources";
 import type { ScaleView } from "./scale-details";
@@ -36,7 +36,7 @@ export type Draft = { lat: number; lng: number };
 /** A sighting picked from the list; `key` changes on every pick so re-picking the same one still flies to it. */
 export type Selection = { id: string; key: number };
 /** A sighting whose pin is being moved with "Adjust location"; the blue draft pin is its new spot. */
-export type Moving = { id: string; name: string; from: Draft };
+export type Moving = { id: string; name: string; from: Draft; kind: "sighting" | "scale" };
 /** A user-located or searched spot; `key` changes on each focus so re-picking re-centers the map. */
 export type FocusSpot = {
   lat: number;
@@ -89,8 +89,12 @@ export function SightingsExplorer({
     return SCALES.map((scale) => {
       const r = reports.get(scale.id);
       const pattern = r?.pattern ?? emptyPattern();
+      const position = r?.position ?? null;
       return {
         ...scale,
+        lat: position?.lat ?? scale.lat,
+        lng: position?.lng ?? scale.lng,
+        adjusted: position !== null,
         latest: r?.latest ?? null,
         pattern,
         status: currentScaleStatus(r?.latest ?? null, now),
@@ -149,10 +153,19 @@ export function SightingsExplorer({
 
   /** "Adjust location": puts a draggable pin on the sighting so it can be moved to the right spot. */
   function startAdjust(s: Sighting) {
+    beginMove({ id: s.id, name: sightingName(s), from: { lat: s.lat, lng: s.lng }, kind: "sighting" });
+  }
+
+  /** "Adjust location" for a weigh scale whose icon is in the wrong spot. */
+  function startAdjustScale(s: ScaleView) {
+    beginMove({ id: s.id, name: scaleTitle(s), from: { lat: s.lat, lng: s.lng }, kind: "scale" });
+  }
+
+  function beginMove(next: Moving) {
     setResult(null);
     setSelected(null);
-    const from = { lat: s.lat, lng: s.lng };
-    setMoving({ id: s.id, name: sightingName(s), from });
+    const from = next.from;
+    setMoving(next);
     setDraft(from);
     setFocusKey((k) => k + 1);
     setHint("Drag the pin to where it really is, or tap the map there. Then save below.");
@@ -312,7 +325,9 @@ export function SightingsExplorer({
           onScaleReport={(scaleId, status) => run(() => reportScaleStatus({ scaleId, status }))}
           onAdjust={(id) => {
             const s = visible.find((v) => v.id === id);
-            if (s) startAdjust(s);
+            if (s) return startAdjust(s);
+            const scale = scales.find((v) => v.id === id);
+            if (scale) startAdjustScale(scale);
           }}
           pending={pending}
         />
@@ -366,7 +381,13 @@ export function SightingsExplorer({
           draft={draft}
           pending={pending}
           onCancel={cancelDraft}
-          onSave={() => run(() => adjustSightingLocation({ sightingId: moving.id, ...draft }))}
+          onSave={() =>
+            run(() =>
+              moving.kind === "scale"
+                ? adjustScaleLocation({ scaleId: moving.id, ...draft })
+                : adjustSightingLocation({ sightingId: moving.id, ...draft }),
+            )
+          }
         />
       ) : draft ? (
         <ReportForm
@@ -383,6 +404,7 @@ export function SightingsExplorer({
         pending={pending}
         onReport={(scaleId, status) => run(() => reportScaleStatus({ scaleId, status }))}
         onShowOnMap={showOnMap}
+        onAdjust={startAdjustScale}
       />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -683,8 +705,9 @@ function MoveForm({
           : `New spot is ${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} from the old one.`}
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        Moves are anonymous and logged so mistakes can be undone. This doesn&apos;t restart the timer; use &quot;Still
-        there&quot; for that.
+        {moving.kind === "scale"
+          ? `Moves are anonymous and logged so mistakes can be undone. Scales stay within ${SCALE_MAX_FROM_OFFICIAL_M / 1000} km of the official location.`
+          : 'Moves are anonymous and logged so mistakes can be undone. This doesn\'t restart the timer; use "Still there" for that.'}
       </p>
       <div className="mt-3 flex gap-2">
         <button

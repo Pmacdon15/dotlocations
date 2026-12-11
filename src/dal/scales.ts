@@ -14,10 +14,12 @@ type LatestRow = {
   created_at: string | Date;
 };
 
+type MoveRow = { scale_id: string; to_lat: number; to_lng: number };
+
 type PatternRow = { scale_id: string; status: "open" | "closed"; dow: number; block: number; n: number };
 
 /**
- * The newest report and the weekday pattern for every scale. Shared by all
+ * The newest report, the weekday pattern and any adjusted position for every scale. Shared by all
  * visitors, so it is cached and tagged; reports call updateTag(SCALES_TAG).
  * Whether the newest report is still fresh is worked out on the client.
  */
@@ -27,7 +29,7 @@ export async function getScaleReports(): Promise<ScaleReportSummary[]> {
   cacheTag(SCALES_TAG);
 
   const db = sql();
-  const [latest, pattern] = (await Promise.all([
+  const [latest, pattern, moves] = (await Promise.all([
     db`
       select distinct on (scale_id) scale_id, status, source, post_url, created_at
       from scale_reports
@@ -46,10 +48,15 @@ export async function getScaleReports(): Promise<ScaleReportSummary[]> {
       ) r
       group by 1, 2, 3, 4
     `,
-  ])) as [LatestRow[], PatternRow[]];
+    db`
+      select distinct on (scale_id) scale_id, to_lat, to_lng
+      from scale_moves
+      order by scale_id, created_at desc
+    `,
+  ])) as [LatestRow[], PatternRow[], MoveRow[]];
 
   const summaries = new Map<string, ScaleReportSummary>(
-    SCALES.map((s) => [s.id, { scaleId: s.id, latest: null, pattern: emptyPattern() }]),
+    SCALES.map((s) => [s.id, { scaleId: s.id, latest: null, pattern: emptyPattern(), position: null }]),
   );
   for (const r of latest) {
     const summary = summaries.get(r.scale_id);
@@ -66,6 +73,10 @@ export async function getScaleReports(): Promise<ScaleReportSummary[]> {
     if (!summary || (r.status !== "open" && r.status !== "closed")) continue;
     const cell = Number(r.dow) * BLOCKS_PER_DAY + Number(r.block);
     if (cell >= 0 && cell < summary.pattern[r.status].length) summary.pattern[r.status][cell] += Number(r.n);
+  }
+  for (const r of moves) {
+    const summary = summaries.get(r.scale_id);
+    if (summary) summary.position = { lat: Number(r.to_lat), lng: Number(r.to_lng) };
   }
   return [...summaries.values()];
 }

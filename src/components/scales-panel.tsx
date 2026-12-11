@@ -12,12 +12,14 @@ export function ScalesPanel({
   pending,
   onReport,
   onShowOnMap,
+  onAdjust,
 }: {
   scales: ScaleView[];
   now: number;
   pending: boolean;
   onReport: (id: string, status: ScaleStatus) => void;
   onShowOnMap: (id: string) => void;
+  onAdjust: (scale: ScaleView) => void;
 }) {
   if (scales.length === 0) return null;
   const order = { open: 0, closed: 1, unknown: 2 } as const;
@@ -26,7 +28,15 @@ export function ScalesPanel({
     .sort((a, b) => order[a.status] - order[b.status] || a.place.localeCompare(b.place));
   const rest = scales.filter((s) => s.status === "unknown").sort((a, b) => a.place.localeCompare(b.place));
   const row = (s: ScaleView) => (
-    <ScaleRow key={s.id} scale={s} now={now} pending={pending} onReport={onReport} onShowOnMap={onShowOnMap} />
+    <ScaleRow
+      key={s.id}
+      scale={s}
+      now={now}
+      pending={pending}
+      onReport={onReport}
+      onShowOnMap={onShowOnMap}
+      onAdjust={onAdjust}
+    />
   );
 
   return (
@@ -61,12 +71,14 @@ function ScaleRow({
   pending,
   onReport,
   onShowOnMap,
+  onAdjust,
 }: {
   scale: ScaleView;
   now: number;
   pending: boolean;
   onReport: (id: string, status: ScaleStatus) => void;
   onShowOnMap: (id: string) => void;
+  onAdjust: (scale: ScaleView) => void;
 }) {
   const button =
     "rounded-md border px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 dark:hover:bg-slate-800 hover:bg-slate-100";
@@ -115,8 +127,18 @@ function ScaleRow({
         <summary className="cursor-pointer text-xs text-slate-600 underline dark:text-slate-400">
           {SCALE_KIND_LABELS[scale.kind]} · usual hours
         </summary>
-        <div className="mt-1">
+        <div className="mt-1 space-y-1">
           <ScaleUsualHours scale={scale} now={now} />
+          <button
+            type="button"
+            onClick={() => onAdjust(scale)}
+            className="text-xs text-slate-600 underline hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+          >
+            Wrong spot? Adjust location
+          </button>
+          {scale.adjusted ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400">Location adjusted by visitors.</p>
+          ) : null}
         </div>
       </details>
     </li>

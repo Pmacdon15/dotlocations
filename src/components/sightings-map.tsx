@@ -390,6 +390,7 @@ export default function SightingsMap({
         {showScales
           ? scales.map((sc) => (
               <AdvancedMarker
+                className={moving?.id === sc.id ? "opacity-40" : undefined}
                 key={sc.id}
                 position={{ lat: sc.lat, lng: sc.lng }}
                 zIndex={sc.status === "open" ? 4 : 3}
@@ -469,6 +470,21 @@ export default function SightingsMap({
                   Official station list
                 </a>
               </p>
+              {onAdjust ? (
+                <p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenId(null);
+                      onAdjust(openScale.id);
+                    }}
+                    className="text-xs text-slate-600 underline"
+                  >
+                    Wrong spot? Adjust location
+                  </button>
+                  {openScale.adjusted ? <span className="text-xs text-slate-500"> · adjusted by visitors</span> : null}
+                </p>
+              ) : null}
             </div>
           </InfoWindow>
         ) : null}

@@ -70,6 +70,20 @@ CREATE TABLE scale_reports (
 CREATE INDEX scale_reports_scale_created_idx ON scale_reports (scale_id, created_at DESC);
 CREATE INDEX scale_reports_client_idx ON scale_reports (client_hash, created_at DESC);
 
+CREATE TABLE scale_moves (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  scale_id text NOT NULL,  -- an id from src/lib/scales.ts; the newest move is where it shows
+  from_lat double precision NOT NULL,
+  from_lng double precision NOT NULL,
+  to_lat double precision NOT NULL,
+  to_lng double precision NOT NULL,
+  user_id text,        -- Clerk user id, only when signed in; never shown publicly
+  client_hash text,    -- salted hash of the IP, for rate limiting only
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX scale_moves_scale_idx ON scale_moves (scale_id, created_at DESC);
+CREATE INDEX scale_moves_client_idx ON scale_moves (client_hash, created_at DESC);
+
 CREATE TABLE ai_bot_rate_limits (
   bot_key text NOT NULL,
   window_start timestamptz NOT NULL,
