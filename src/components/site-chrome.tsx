@@ -4,15 +4,6 @@ import { InstallAppLink } from "@/components/install-app";
 import { SiteNavLinks } from "@/components/site-nav";
 import { authEnabled } from "@/lib/auth-config";
 
-/** Remove this (and its use in the root layout) when the site goes live. */
-export function NotLiveBanner() {
-  return (
-    <div role="status" className="bg-amber-400 px-4 py-2 text-center text-sm font-medium text-amber-950">
-      Coming soon! We&apos;re still testing, so pins on the map may not be real yet.
-    </div>
-  );
-}
-
 export function SiteHeader() {
   return (
     <header className="border-b border-slate-200 dark:border-slate-700 bg-slate-900 text-white">

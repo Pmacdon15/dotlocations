@@ -4,7 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata, Viewport } from "next";
 import { InstallBanner } from "@/components/install-app";
-import { NotLiveBanner, SiteFooter, SiteHeader } from "@/components/site-chrome";
+import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { authEnabled } from "@/lib/auth-config";
 import { buildSiteJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
@@ -85,7 +85,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <body className="flex min-h-full flex-col bg-background text-foreground">
       {/* biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD built from our own constants with JSON.stringify */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
-      <NotLiveBanner />
       <InstallBanner />
       <SiteHeader />
       <div className="flex flex-1 flex-col">{children}</div>
