@@ -192,3 +192,9 @@ details.social-sources:not([open])::details-content {
     transition-behavior: allow-discrete;
   }
 }
+
+/* Hide Google's white focus box that a clicked/tapped map marker keeps. */
+gmp-advanced-marker:focus,
+gmp-advanced-marker:focus-visible {
+  outline: none !important;
+}

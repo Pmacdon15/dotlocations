@@ -280,7 +280,9 @@ export default function SightingsMap({
 }: Props) {
   const isHistory = mode === "history";
   const dark = usePrefersDark();
-  const draggingDraftRef = useRef(false);
+  // Google fires dragstart/dragend even for a plain tap on a draggable marker, so only a
+  // drag that actually moved the pin counts as a drag; a tap still removes the pin.
+  const draftMovedRef = useRef(false);
   const lastDraftDragEndRef = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
@@ -653,16 +655,24 @@ export default function SightingsMap({
             onClick={
               onClearDraft
                 ? () => {
-                    if (draggingDraftRef.current || Date.now() - lastDraftDragEndRef.current < 150) return;
+                    if (Date.now() - lastDraftDragEndRef.current < 150) return;
                     onClearDraft();
                   }
                 : undefined
             }
             onDragStart={() => {
-              draggingDraftRef.current = true;
+              draftMovedRef.current = false;
+            }}
+            onDrag={() => {
+              draftMovedRef.current = true;
             }}
             onDragEnd={(e) => {
-              draggingDraftRef.current = false;
+              if (!draftMovedRef.current) {
+                // A tap, not a drag: remove the pin.
+                onClearDraft?.();
+                return;
+              }
+              draftMovedRef.current = false;
               lastDraftDragEndRef.current = Date.now();
               const ll = e.latLng;
               if (ll) onPick({ lat: ll.lat(), lng: ll.lng() });
