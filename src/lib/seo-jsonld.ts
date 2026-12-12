@@ -10,6 +10,23 @@ export function serializeJsonLd(data: JsonLdObject): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
+/** The site itself, as the organization that runs it and publishes its data. */
+export function buildOrganizationJsonLd(): JsonLdObject {
+  return {
+    "@type": "Organization",
+    "@id": `${SITE_URL}/#organization`,
+    name: SITE_NAME,
+    url: SITE_URL,
+    logo: `${SITE_URL}/icons/icon-512.png`,
+  };
+}
+
+/**
+ * Where the terms of use for the sightings data live. The site has no open-data
+ * licence, so this points at the Terms of Service rather than granting one.
+ */
+export const DATASET_LICENSE_URL = `${SITE_URL}/terms`;
+
 export function buildSiteJsonLd(): JsonLdObject {
   return {
     "@context": "https://schema.org",
@@ -22,7 +39,9 @@ export function buildSiteJsonLd(): JsonLdObject {
         alternateName: [...SITE_ALTERNATE_NAMES],
         description: SITE_DESCRIPTION,
         inLanguage: "en-CA",
+        publisher: { "@id": `${SITE_URL}/#organization` },
       },
+      buildOrganizationJsonLd(),
       {
         "@type": "WebApplication",
         "@id": `${SITE_URL}/#app`,
@@ -35,6 +54,7 @@ export function buildSiteJsonLd(): JsonLdObject {
         browserRequirements: "Requires JavaScript for the interactive map",
         inLanguage: "en-CA",
         isAccessibleForFree: true,
+        publisher: { "@id": `${SITE_URL}/#organization` },
         offers: {
           "@type": "Offer",
           price: "0",
@@ -70,6 +90,9 @@ export function buildHomeJsonLd(): JsonLdObject {
         inLanguage: "en-CA",
         isAccessibleForFree: true,
         temporalCoverage: "PT12H",
+        creator: buildOrganizationJsonLd(),
+        publisher: { "@id": `${SITE_URL}/#organization` },
+        license: DATASET_LICENSE_URL,
         spatialCoverage: {
           "@type": "Place",
           name: "Alberta, Canada",
