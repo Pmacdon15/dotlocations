@@ -3,29 +3,43 @@ import type { Metadata } from "next";
 export const SITE_URL = "https://abdotwatch.com";
 export const SITE_DOMAIN = "abdotwatch.com";
 export const SITE_NAME = "AB DOT Watch";
-export const SITE_ALTERNATE_NAMES = ["Alberta DOT Watch", "Alberta DOT Locations"] as const;
-export const SITE_TITLE = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map";
+export const SITE_ALTERNATE_NAMES = ["Alberta DOT Locations", "Alberta DOT Watch", "Alberta CVSE Locations"] as const;
+export const SITE_TITLE = "Alberta DOT Locations — Live Map & Weigh Scales | AB DOT Watch";
 export const SITE_DESCRIPTION =
-  "Live community map of DOT, CVSE, commercial vehicle inspection, and weigh scale check locations across Alberta highways. Anonymous real-time sightings and weigh scale status.";
-export const SITE_OG_ALT = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map (abdotwatch.com)";
+  "Live map of Alberta DOT locations, CVSE roadside checks, and open/closed weigh scales across Alberta highways. Anonymous real-time sightings and alerts.";
+export const SITE_OG_ALT = "Alberta DOT Locations — Live Map & Weigh Scales | AB DOT Watch (abdotwatch.com)";
 
 export const SITE_KEYWORDS = [
   "Alberta DOT locations",
+  "Alberta DOT check locations",
+  "Alberta DOT sting locations",
+  "Alberta DOT sightings",
   "AB DOT Watch",
   "Alberta DOT watch",
   "Alberta CVSE locations",
   "Alberta DOT map",
   "commercial vehicle enforcement Alberta",
+  "Alberta Sheriff Highway Patrol",
   "Alberta weigh scales",
+  "Alberta weigh scales open",
+  "Alberta scale status",
   "Alberta inspection stations",
+  "Alberta portable scales",
+  "Alberta DOT blitz",
   "QE2 DOT checks",
   "Highway 2 DOT Alberta",
+  "Highway 1 DOT Alberta",
+  "Highway 16 DOT Alberta",
+  "Highway 63 DOT Alberta",
   "Calgary DOT locations",
   "Edmonton DOT locations",
   "Red Deer DOT checks",
+  "Lethbridge DOT locations",
+  "Grande Prairie DOT locations",
+  "Fort McMurray DOT locations",
+  "Medicine Hat DOT locations",
   "Alberta trucking map",
   "live DOT sightings Alberta",
-  "Alberta weigh scales open",
 ];
 
 export type FaqItem = {
@@ -66,11 +80,17 @@ export const SITE_FAQS: readonly FaqItem[] = [
   },
 ];
 
-export function buildPageMetadata(input: { title: string; description: string; path: `/${string}` }): Metadata {
+export function buildPageMetadata(input: {
+  title: string;
+  description: string;
+  path: `/${string}`;
+  keywords?: string[];
+}): Metadata {
   const fullTitle = `${input.title} | ${SITE_NAME}`;
   return {
     title: input.title,
     description: input.description,
+    ...(input.keywords ? { keywords: input.keywords } : {}),
     alternates: { canonical: input.path },
     openGraph: {
       type: "website",

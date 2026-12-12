@@ -59,9 +59,11 @@ export type FocusSpot = {
 export function SightingsExplorer({
   sightings: sightingsPromise,
   scaleReports: scaleReportsPromise,
+  initialFocus,
 }: {
   sightings: Promise<Fallible<Sighting[]>>;
   scaleReports: Promise<Fallible<ScaleReportSummary[]>>;
+  initialFocus?: Omit<FocusSpot, "key">;
 }) {
   const { data: all, failed: loadFailed } = use(sightingsPromise);
   const { data: scaleReports } = use(scaleReportsPromise);
@@ -71,7 +73,9 @@ export function SightingsExplorer({
   const [moving, setMoving] = useState<Moving | null>(null);
   const [focusKey, setFocusKey] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
-  const [focusSpot, setFocusSpot] = useState<FocusSpot | null>(null);
+  const [focusSpot, setFocusSpot] = useState<FocusSpot | null>(() =>
+    initialFocus ? { ...initialFocus, key: 1 } : null,
+  );
   const [alertZone, setAlertZone] = useState<AlertZone | null>(null);
   const [showAlertArea, toggleAlertArea] = useShowAlertArea();
   const [alertPreset, setAlertPreset] = useState<AlertPresetRequest | null>(null);

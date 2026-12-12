@@ -1,4 +1,5 @@
-import { SITE_ALTERNATE_NAMES, SITE_DESCRIPTION, SITE_FAQS, SITE_NAME, SITE_URL } from "@/lib/site";
+import { SCALE_KIND_LABELS, SCALES, scaleTitle } from "@/lib/scales";
+import { SITE_ALTERNATE_NAMES, SITE_DESCRIPTION, SITE_FAQS, SITE_KEYWORDS, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export type JsonLdObject = Record<string, unknown>;
 
@@ -49,6 +50,7 @@ export function buildSiteJsonLd(): JsonLdObject {
         alternateName: [...SITE_ALTERNATE_NAMES],
         url: SITE_URL,
         description: SITE_DESCRIPTION,
+        keywords: SITE_KEYWORDS.join(", "),
         applicationCategory: "NavigationApplication",
         operatingSystem: "Any",
         browserRequirements: "Requires JavaScript for the interactive map",
@@ -88,6 +90,7 @@ export function buildHomeJsonLd(): JsonLdObject {
           "Real-time community-reported commercial vehicle inspection, DOT, and CVSE check locations across Alberta highways over a rolling 12-hour window.",
         url: SITE_URL,
         inLanguage: "en-CA",
+        keywords: [...SITE_KEYWORDS],
         isAccessibleForFree: true,
         temporalCoverage: "PT12H",
         creator: buildOrganizationJsonLd(),
@@ -118,6 +121,41 @@ export function buildFaqJsonLd(): JsonLdObject {
       acceptedAnswer: {
         "@type": "Answer",
         text: item.answer,
+      },
+    })),
+  };
+}
+
+export function buildScalesJsonLd(): JsonLdObject {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "@id": `${SITE_URL}/scales#scales`,
+    name: "Alberta Weigh Scales and Commercial Vehicle Inspection Stations",
+    description:
+      "Directory of Alberta's fixed staffed vehicle inspection stations (VIS) and unstaffed mobile inspection stations (MIS) with highway locations and live status links.",
+    url: `${SITE_URL}/scales`,
+    numberOfItems: SCALES.length,
+    itemListElement: SCALES.map((scale, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      item: {
+        "@type": "Place",
+        name: scale.name,
+        alternateName: scaleTitle(scale),
+        description: `${SCALE_KIND_LABELS[scale.kind]}${scale.road ? ` on ${scale.road}` : ""} near ${scale.place}, Alberta.`,
+        url: `${SITE_URL}/?scale=${scale.id}`,
+        geo: {
+          "@type": "GeoCoordinates",
+          latitude: scale.lat,
+          longitude: scale.lng,
+        },
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: scale.place,
+          addressRegion: "AB",
+          addressCountry: "CA",
+        },
       },
     })),
   };

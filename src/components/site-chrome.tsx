@@ -9,7 +9,7 @@ export function SiteHeader() {
         <Link href="/" className="font-semibold tracking-tight">
           Alberta DOT Locations
         </Link>
-        <nav aria-label="Primary" className="ml-auto flex items-center gap-4 text-sm">
+        <nav aria-label="Primary" className="ml-auto flex items-center gap-3 text-sm sm:gap-4">
           <SiteNavLinks />
         </nav>
       </div>
@@ -26,6 +26,9 @@ export function SiteFooter() {
           Information only. We don&apos;t condone avoiding inspections; drivers are responsible for stopping when
           directed and following all traffic laws.
         </span>
+        <Link href="/scales" className="hover:underline">
+          Weigh Scales
+        </Link>
         <Link href="/faq" className="hover:underline">
           FAQ
         </Link>

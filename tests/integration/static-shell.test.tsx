@@ -57,7 +57,7 @@ afterEach(() => {
 describe("static shell", () => {
   it("finds the app's pages", () => {
     const routes = pages.map((p) => p.route);
-    for (const route of ["/", "/history", "/faq", "/privacy", "/terms"]) {
+    for (const route of ["/", "/history", "/scales", "/locations/calgary", "/faq", "/privacy", "/terms"]) {
       expect(routes).toContain(route);
     }
   });
@@ -78,7 +78,7 @@ describe("static shell", () => {
   it("keeps the home page's heading, map frame, and bottom instructions in the shell (without the FAQ)", async () => {
     const html = await shellOf(path.join(APP_DIR, "page.tsx"));
     const text = textOf(html);
-    expect(text).toContain("DOT sightings across Alberta");
+    expect(text).toContain("Alberta DOT Locations");
     expect(text).toContain("Current sightings"); // the explorer skeleton's heading
     expect(text).toContain("Red pins were reported or confirmed in the last 4 hours.");
     expect(text.indexOf("Red pins were reported or confirmed in the last 4 hours.")).toBeGreaterThan(
@@ -87,6 +87,8 @@ describe("static shell", () => {
     expect(text).not.toContain("About AB DOT Watch & FAQ");
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('href="/history"');
+    expect(html).toContain('href="/scales"');
+    expect(html).toContain('href="/locations/calgary"');
   });
 
   it("keeps the history page's heading, view tabs, and skeleton in the shell", async () => {
@@ -100,10 +102,30 @@ describe("static shell", () => {
     expect(html).toContain('href="/history"');
   });
 
-  it("links to the History page from the site header", async () => {
+  it("links to the History, Scales, and FAQ pages from the site header", async () => {
     const html = await renderShell(<SiteHeader />);
     expect(html).toContain('href="/"');
     expect(html).toContain('href="/history"');
+    expect(html).toContain('href="/scales"');
+    expect(html).toContain('href="/faq"');
+  });
+
+  it("renders the Scales directory page in its static shell", async () => {
+    const html = await shellOf(path.join(APP_DIR, "scales/page.tsx"));
+    const text = textOf(html);
+    expect(text).toContain("Alberta Weigh Scales & Inspection Stations");
+    expect(text).toContain("Airdrie VIS");
+    expect(text).toContain("Balzac");
+    expect(html).toContain('href="/?scale=airdrie-vis"');
+  });
+
+  it("renders regional DOT location pages with heading, skeleton, and nearby scales", async () => {
+    const html = await shellOf(path.join(APP_DIR, "locations/calgary/page.tsx"));
+    const text = textOf(html);
+    expect(text).toContain("Calgary Alberta DOT Locations");
+    expect(text).toContain("Airdrie VIS");
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('href="/"');
   });
 
   it("renders the FAQ page in its static shell", async () => {
