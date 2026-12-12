@@ -1,9 +1,9 @@
 import { ImageResponse } from "next/og";
 import { ALBERTA_OUTLINE } from "@/lib/alberta-outline";
-import { SITE_DOMAIN, SITE_NAME } from "@/lib/site";
+import { SITE_DOMAIN, SITE_NAME, SITE_OG_ALT } from "@/lib/site";
 
 export const OG_IMAGE_SIZE = { width: 1200, height: 630 } as const;
-export const OG_IMAGE_ALT = "AB DOT Watch — Live Alberta DOT & CVSE Check Locations Map (abdotwatch.com)";
+export const OG_IMAGE_ALT = SITE_OG_ALT;
 
 const MAP_W = 260;
 const MAP_H = 440;
@@ -98,7 +98,7 @@ export function renderOgCard() {
               color: "#cbd5e1",
             }}
           >
-            Live community map of DOT &amp; CVSE check locations across Alberta highways.
+            Live map of Alberta DOT locations, CVSE roadside checks, and weigh scale status.
           </div>
         </div>
 

@@ -8,14 +8,17 @@ import {
   createMemoryAiRateLimitStore,
 } from "@/lib/ai-bot-rate-limit";
 import { AI_BOT_CRAWL_DELAY_SECONDS, AI_BOT_HOURLY_LIMIT, AI_BOT_USER_AGENTS, matchAiBot } from "@/lib/ai-bots";
+import { buildRegionMetadata, nearbyScalesForRegion, REGIONS } from "@/lib/regions";
+import { SCALES } from "@/lib/scales";
 import {
   buildBreadcrumbJsonLd,
   buildFaqJsonLd,
   buildHomeJsonLd,
+  buildScalesJsonLd,
   buildSiteJsonLd,
   serializeJsonLd,
 } from "@/lib/seo-jsonld";
-import { SITE_FAQS, SITE_URL } from "@/lib/site";
+import { SITE_FAQS, SITE_KEYWORDS, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 describe("AI bot detection", () => {
   it.each([
@@ -212,5 +215,30 @@ describe("robots.txt, manifest, and JSON-LD SEO", () => {
     const serialized = serializeJsonLd({ dangerous: "</script><script>alert(1)</script>" });
     expect(serialized).not.toContain("</script>");
     expect(serialized).toContain("\\u003c/script>");
+  });
+
+  it("leads the homepage title with Alberta DOT Locations and includes keywords in JSON-LD", () => {
+    expect(SITE_TITLE.startsWith("Alberta DOT Locations")).toBe(true);
+    expect(SITE_KEYWORDS).toContain("Alberta DOT locations");
+
+    const home = buildHomeJsonLd();
+    const dataset = (home["@graph"] as Array<Record<string, unknown>>).find((n) => n["@type"] === "Dataset");
+    expect(dataset?.keywords).toEqual(SITE_KEYWORDS);
+
+    const scalesLd = buildScalesJsonLd();
+    expect(scalesLd["@type"]).toBe("ItemList");
+    expect(scalesLd.numberOfItems).toBe(SCALES.length);
+    expect(JSON.stringify(scalesLd)).toContain("Airdrie VIS");
+    expect(JSON.stringify(scalesLd)).toContain("GeoCoordinates");
+  });
+
+  it("defines regional landing pages with unique slugs, metadata, and nearby weigh scales", () => {
+    const slugs = new Set(REGIONS.map((r) => r.slug));
+    expect(slugs.size).toBe(REGIONS.length);
+    for (const region of REGIONS) {
+      const meta = buildRegionMetadata(region.slug);
+      expect(meta.alternates?.canonical).toBe(`/locations/${region.slug}`);
+      expect(nearbyScalesForRegion(region).length).toBeGreaterThan(0);
+    }
   });
 });

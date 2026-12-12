@@ -1,4 +1,5 @@
 import { ALBERTA_BOUNDS, distanceMeters, isInAlberta } from "@/lib/geo";
+import { SITE_DOMAIN } from "@/lib/site";
 
 export type LocationSuggestion = {
   id: string;
@@ -59,7 +60,7 @@ type NominatimHit = {
   };
 };
 
-const USER_AGENT = "dotlocations.patmac.ca (Alberta DOT sightings map)";
+const USER_AGENT = `${SITE_DOMAIN} (Alberta DOT sightings map)`;
 const ALBERTA_BBOX = `${ALBERTA_BOUNDS.west},${ALBERTA_BOUNDS.south},${ALBERTA_BOUNDS.east},${ALBERTA_BOUNDS.north}`;
 const DEDUPE_DISTANCE_M = 5000;
 

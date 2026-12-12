@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 const NAV_ITEMS = [
   { href: "/", label: "Map" },
   { href: "/history", label: "History" },
+  { href: "/scales", label: "Scales" },
+  { href: "/faq", label: "FAQ" },
 ] as const;
 
 export function SiteNavLinks() {
