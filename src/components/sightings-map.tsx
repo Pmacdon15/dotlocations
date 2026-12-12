@@ -150,7 +150,7 @@ function TrafficLayer() {
   return null;
 }
 
-/** A small on-map button to turn a layer (traffic, scales) on or off. */
+/** A small on-map button to turn a layer (scales, alert area) on or off. */
 function LayerToggle({ label, on, onToggle }: { label: string; on: boolean; onToggle: () => void }) {
   return (
     <button
@@ -368,7 +368,6 @@ export default function SightingsMap({
   const lastDraftDragEndRef = useRef(0);
   const [openId, setOpenId] = useState<string | null>(null);
   const [focusPopupOpen, setFocusPopupOpen] = useState(false);
-  const [traffic, setTraffic] = useState(!isHistory);
   const [showScales, setShowScales] = useState(true);
   // While a spot's "Nearby" circle is up, the alert circle would only clutter it, so it steps aside.
   const nearbyCircleShown = Boolean(focusSpot && nearbyRadiusKm);
@@ -440,11 +439,10 @@ export default function SightingsMap({
         {!isHistory && alertZone && showAlertArea && !nearbyCircleShown ? (
           <AlertRadiusCircle zone={alertZone} dark={dark} />
         ) : null}
-        {!isHistory && traffic ? <TrafficLayer /> : null}
-        {!isHistory ? (
+        {!isHistory ? <TrafficLayer /> : null}
+        {!isHistory && (scales.length > 0 || (alertZone && onToggleAlertArea)) ? (
           <MapControl position={ControlPosition.TOP_LEFT}>
             <div className="flex flex-wrap">
-              <LayerToggle label="Traffic" on={traffic} onToggle={() => setTraffic((t) => !t)} />
               {scales.length ? (
                 <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
               ) : null}
