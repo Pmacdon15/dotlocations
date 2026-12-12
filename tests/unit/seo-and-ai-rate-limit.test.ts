@@ -202,6 +202,13 @@ describe("robots.txt, manifest, and JSON-LD SEO", () => {
     expect(JSON.stringify(faq)).toContain(SITE_FAQS[0].question);
     expect(JSON.stringify(crumbs)).toContain(`${SITE_URL}/faq`);
 
+    // Google's Dataset rich result flags creator and license when missing.
+    const dataset = (home["@graph"] as Array<Record<string, unknown>>).find((n) => n["@type"] === "Dataset");
+    expect(dataset?.creator).toMatchObject({ "@type": "Organization", name: expect.any(String), url: SITE_URL });
+    expect(dataset?.license).toBe(`${SITE_URL}/terms`);
+    const org = (site["@graph"] as Array<Record<string, unknown>>).find((n) => n["@type"] === "Organization");
+    expect(org).toMatchObject({ "@id": `${SITE_URL}/#organization`, url: SITE_URL });
+
     const serialized = serializeJsonLd({ dangerous: "</script><script>alert(1)</script>" });
     expect(serialized).not.toContain("</script>");
     expect(serialized).toContain("\\u003c/script>");
