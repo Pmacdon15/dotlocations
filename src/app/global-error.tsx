@@ -1,11 +1,14 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 
 /** Shown only if the root layout itself fails; renders its own document without app styles. */
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    // React's error boundary would otherwise swallow it: report it to Sentry.
+    Sentry.captureException(error);
   }, [error]);
 
   return (

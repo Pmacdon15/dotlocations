@@ -158,6 +158,8 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | `bunx web-push generate-vapid-keys`                                        | radius-based Web Push notifications (off until set)                                                                |
 | `VAPID_SUBJECT`                                     | `https://abdotwatch.com` or `mailto:...`                                   | Web Push VAPID contact identifier (defaults to site URL)                                                           |
 | `RATE_LIMIT_SALT`                                   | optional random string                                                     | hashing IPs for rate limits (falls back to `CRON_SECRET`)                                                          |
+| `NEXT_PUBLIC_SENTRY_DSN`                            | Sentry project `pat-mac/dotlocations` → Client Keys                        | error reporting to Sentry (off until set)                                                                          |
+| `SENTRY_AUTH_TOKEN`                                 | Sentry organization token (`sntrys_…`), Vercel only                        | readable stack traces (source map upload at build)                                                                 |
 
 ## Polling
 
@@ -192,6 +194,13 @@ never `async` or awaiting at the top), unit and integration tests and a merged c
 every PR. Biome's safe fixes are committed back to the PR branch automatically; set
 an `AUTOFIX_TOKEN` secret (fine-grained PAT, contents read/write) so the checks
 re-run on that fix commit.
+
+## Error pipeline
+
+Production errors go to Sentry; every 10 minutes `.github/workflows/sentry-poll.yml` opens a GitHub
+issue for each new one (labels `claude` and `bug`) and starts Claude Code (`.github/workflows/claude.yml`),
+which opens a draft PR with the fix. Adding the `claude` label to any issue does the same. Setup and
+testing: [docs/auto-fix-pipeline.md](docs/auto-fix-pipeline.md).
 
 ## Schema
 

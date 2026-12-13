@@ -41,3 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /.swc
+
+# Sentry error written for Claude by .github/workflows/claude.yml
+.sentry-context.md
