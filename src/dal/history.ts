@@ -154,6 +154,8 @@ type ScaleReportRow = {
   status: "open" | "closed";
   source: string;
   post_url: string | null;
+  post_source_id: string | null;
+  post_id: string | null;
   created_at: string | Date;
 };
 
@@ -175,11 +177,22 @@ export async function getHistoricalScaleReports(fromIso: string, toIso: string):
   const sinceIso = new Date(boundedFromMs - STATUS_FRESH_FOR_MS).toISOString();
 
   const rows = (await sql()`
-    select scale_id, status, source, post_url, created_at
-    from scale_reports
-    where created_at > ${sinceIso}::timestamptz
-      and created_at <= ${toIso}::timestamptz
-    order by created_at asc
+    select r.scale_id, r.status, r.source, r.post_url, r.created_at,
+           p.source_id as post_source_id, p.post_id
+    from scale_reports r
+    left join lateral (
+      -- The ingested post the report was read from: same time, same scale.
+      select ip.source_id, ip.post_id
+      from ingested_posts ip
+      where r.source <> 'manual'
+        and ip.posted_at = r.created_at
+        and ip.parsed->>'scale_id' = r.scale_id
+      order by (ip.post_url is not null) desc
+      limit 1
+    ) p on true
+    where r.created_at > ${sinceIso}::timestamptz
+      and r.created_at <= ${toIso}::timestamptz
+    order by r.created_at asc
     limit 5000
   `) as ScaleReportRow[];
 
@@ -191,7 +204,7 @@ export async function getHistoricalScaleReports(fromIso: string, toIso: string):
       status: r.status,
       at: new Date(r.created_at).toISOString(),
       source: r.source,
-      postUrl: r.post_url,
+      sourceLink: r.source === "manual" ? null : sourceLinkFor(r.post_source_id, r.post_id, r.post_url),
     });
   }
   return out;

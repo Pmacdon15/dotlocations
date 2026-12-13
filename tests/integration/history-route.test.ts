@@ -92,7 +92,7 @@ describe("GET /api/sightings/history", () => {
 
   it("returns the window's scale reports alongside the sightings", async () => {
     const scaleReports = [
-      { scaleId: "airdrie-vis", status: "open", at: "2020-01-02T15:00:00.000Z", source: "manual", postUrl: null },
+      { scaleId: "airdrie-vis", status: "open", at: "2020-01-02T15:00:00.000Z", source: "manual", sourceLink: null },
     ];
     getHistoricalSightings.mockResolvedValueOnce([]);
     getHistoricalScaleReports.mockResolvedValueOnce(scaleReports);

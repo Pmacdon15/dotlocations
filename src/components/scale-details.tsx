@@ -1,5 +1,5 @@
 import { formatAlbertaTime, timeBeforeSnapshot } from "@/lib/history";
-import { PLATFORM_LABELS, type SourcePlatform } from "@/lib/ingest/sources";
+import { PLATFORM_LABELS, type SourceLink, type SourcePlatform } from "@/lib/ingest/sources";
 import { timeAgo } from "@/lib/lifecycle";
 import {
   BLOCK_HOURS,
@@ -112,12 +112,12 @@ export function ScaleStatusLine({
           {historical
             ? `reported ${timeBeforeSnapshot(latest.at, now)} (${formatAlbertaTime(new Date(latest.at).getTime())})`
             : `reported ${timeAgo(latest.at, now)}`}
-          {platform && latest.postUrl ? (
+          {latest.sourceLink ? (
             <>
               {" "}
               via{" "}
-              <a className="underline" href={latest.postUrl} target="_blank" rel="noopener noreferrer">
-                {platform} post
+              <a className="underline" href={latest.sourceLink.href} target="_blank" rel="noopener noreferrer">
+                {sourceLinkText(latest.sourceLink)}
               </a>
             </>
           ) : platform ? (
@@ -234,4 +234,10 @@ export function ScaleIcon({ className }: { className?: string }) {
       <path d="M12 19.1 8.4 22.8h7.2L12 19.1Z" />
     </svg>
   );
+}
+
+/** "Facebook post", or "Facebook group" when only the group the post came from is known. */
+export function sourceLinkText(link: SourceLink): string {
+  if (link.kind === "post") return `${link.platformLabel} post`;
+  return link.platform === "reddit" ? "Reddit" : `${link.platformLabel} group`;
 }
