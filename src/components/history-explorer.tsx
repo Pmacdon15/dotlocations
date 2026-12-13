@@ -38,8 +38,10 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
+import { type HistoricalScaleReport, latestScaleReportsAt, type ScaleReportSummary } from "@/lib/scale-status";
 import { HEAT_LEGEND_GRADIENT } from "./heatmap-overlay";
 import { LocationSearch, type VisibleSighting } from "./location-search";
+import { buildScaleViews, type ScaleView } from "./scale-details";
 import type { Draft, FocusSpot, Selection } from "./sightings-explorer";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
@@ -49,17 +51,23 @@ const SightingsMap = dynamic(() => import("./sightings-map"), {
 
 export type InitialHistoryPayload = {
   sightings: HistoricalSighting[];
+  /** Weigh-scale open/closed reports that decide each scale's status in the window. */
+  scaleReports: HistoricalScaleReport[];
+  /** Usual hours and visitor-adjusted positions for every scale. */
+  scaleSummaries: ScaleReportSummary[];
   bounds: HistoryBounds;
   range: HistoryRangeKey;
   endDate: string;
   nowMs: number;
   failed: boolean;
+  scalesFailed: boolean;
 };
 
 type JumpStrategy = "end" | "preserve" | "peak-or-midday";
 type HistoryView = "timeline" | "heatmap";
 
-type WindowLoad = { items: HistoricalSighting[]; degraded: boolean };
+type WindowData = { items: HistoricalSighting[]; scaleReports: HistoricalScaleReport[] };
+type WindowLoad = WindowData & { degraded: boolean };
 
 const PLAYBACK_INTERVAL_MS = 450;
 const BUCKET_COUNT = 48;
@@ -91,6 +99,7 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
   const [range, setRange] = useState<HistoryRangeKey>(initial.range);
   const [endDate, setEndDate] = useState<string>(initial.endDate);
   const [history, setHistory] = useState<HistoricalSighting[]>(initial.sightings);
+  const [scaleHistory, setScaleHistory] = useState<HistoricalScaleReport[]>(initial.scaleReports);
   const [loadFailed, setLoadFailed] = useState<boolean>(initial.failed);
   const [loadingWindow, setLoadingWindow] = useState(false);
   const [step, setStep] = useState<number>(initialWindow.stepCount);
@@ -112,16 +121,20 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
   const mapRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const heatAbortRef = useRef<AbortController | null>(null);
-  const cacheRef = useRef<Map<string, HistoricalSighting[]>>(
-    new Map([
-      [
-        windowCacheKey(
-          new Date(initialWindow.startMs).toISOString(),
-          new Date(quantizeMinuteMs(initialWindow.endMs)).toISOString(),
-        ),
-        initial.sightings,
-      ],
-    ]),
+  const cacheRef = useRef<Map<string, WindowData>>(
+    new Map(
+      initial.failed || initial.scalesFailed
+        ? []
+        : [
+            [
+              windowCacheKey(
+                new Date(initialWindow.startMs).toISOString(),
+                new Date(quantizeMinuteMs(initialWindow.endMs)).toISOString(),
+              ),
+              { items: initial.sightings, scaleReports: initial.scaleReports },
+            ],
+          ],
+    ),
   );
 
   useEffect(
@@ -155,6 +168,12 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
   }, [isPlaying, window.stepCount]);
 
   const snapshot = useMemo<VisibleSighting[]>(() => sightingsAtTime(history, selectedMs), [history, selectedMs]);
+
+  // Each scale as it stood at the selected time: the newest report made before it decides.
+  const scales = useMemo<ScaleView[]>(() => {
+    const latest = latestScaleReportsAt(scaleHistory, selectedMs);
+    return buildScaleViews(initial.scaleSummaries, selectedMs, (id) => latest.get(id) ?? null);
+  }, [scaleHistory, selectedMs, initial.scaleSummaries]);
 
   const { activeCount, unconfirmedCount } = useMemo(() => {
     let active = 0;
@@ -217,14 +236,20 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
   async function fetchWindow(fromIso: string, toIso: string, signal: AbortSignal): Promise<WindowLoad> {
     const key = windowCacheKey(fromIso, toIso);
     const cached = cacheRef.current.get(key);
-    if (cached) return { items: cached, degraded: false };
+    if (cached) return { ...cached, degraded: false };
     const params = new URLSearchParams({ from: fromIso, to: toIso });
     const res = await fetch(`/api/sightings/history?${params.toString()}`, { signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const body = (await res.json()) as { sightings: HistoricalSighting[]; degraded?: boolean };
+    const body = (await res.json()) as {
+      sightings: HistoricalSighting[];
+      scaleReports?: HistoricalScaleReport[];
+      degraded?: boolean;
+      scalesDegraded?: boolean;
+    };
     const items = Array.isArray(body.sightings) ? body.sightings : [];
-    if (!body.degraded) cacheRef.current.set(key, items);
-    return { items, degraded: Boolean(body.degraded) };
+    const scaleReports = Array.isArray(body.scaleReports) ? body.scaleReports : [];
+    if (!body.degraded && !body.scalesDegraded) cacheRef.current.set(key, { items, scaleReports });
+    return { items, scaleReports, degraded: Boolean(body.degraded) };
   }
 
   async function showHeatmap() {
@@ -314,9 +339,10 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     if (cached) {
       abortRef.current?.abort();
       setLoadingWindow(false);
-      setHistory(cached);
+      setHistory(cached.items);
+      setScaleHistory(cached.scaleReports);
       setLoadFailed(false);
-      applyStepStrategy(nextWindow, cached, strategy, previousMs);
+      applyStepStrategy(nextWindow, cached.items, strategy, previousMs);
       return;
     }
 
@@ -326,8 +352,9 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     setLoadingWindow(true);
 
     try {
-      const { items, degraded } = await fetchWindow(fromIso, toIso, controller.signal);
+      const { items, scaleReports, degraded } = await fetchWindow(fromIso, toIso, controller.signal);
       setHistory(items);
+      setScaleHistory(scaleReports);
       setLoadFailed(degraded);
       applyStepStrategy(nextWindow, items, strategy, previousMs);
     } catch (error) {
@@ -768,6 +795,7 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
         <SightingsMap
           mode="history"
           sightings={view === "heatmap" ? [] : snapshot}
+          scales={view === "heatmap" ? [] : scales}
           heatPoints={view === "heatmap" ? heatPoints : undefined}
           now={selectedMs}
           selected={selected}

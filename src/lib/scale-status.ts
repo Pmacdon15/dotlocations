@@ -104,3 +104,28 @@ export function usuallyOpenBlocks(pattern: ScalePattern, limit = 3): string[] {
 export function patternReportCount(pattern: ScalePattern): number {
   return pattern.open.reduce((a, b) => a + b, 0) + pattern.closed.reduce((a, b) => a + b, 0);
 }
+
+/** One open/closed report, as the History tab replays it. */
+export type HistoricalScaleReport = LatestScaleReport & { scaleId: string };
+
+/**
+ * The newest report for each scale made at or before `atMs`, so the History
+ * tab can show each scale as it stood at the selected time. Reports from
+ * after `atMs` are ignored.
+ */
+export function latestScaleReportsAt(
+  reports: readonly HistoricalScaleReport[],
+  atMs: number,
+): Map<string, LatestScaleReport> {
+  const out = new Map<string, LatestScaleReport>();
+  const newestAt = new Map<string, number>();
+  for (const r of reports) {
+    const at = new Date(r.at).getTime();
+    if (!Number.isFinite(at) || at > atMs) continue;
+    const prev = newestAt.get(r.scaleId);
+    if (prev !== undefined && prev >= at) continue;
+    newestAt.set(r.scaleId, at);
+    out.set(r.scaleId, { status: r.status, at: r.at, source: r.source, postUrl: r.postUrl });
+  }
+  return out;
+}

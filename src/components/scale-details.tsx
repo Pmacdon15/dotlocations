@@ -1,17 +1,22 @@
+import { formatAlbertaTime, timeBeforeSnapshot } from "@/lib/history";
 import { PLATFORM_LABELS, type SourcePlatform } from "@/lib/ingest/sources";
 import { timeAgo } from "@/lib/lifecycle";
 import {
   BLOCK_HOURS,
   BLOCKS_PER_DAY,
   type CurrentScaleStatus,
+  currentScaleStatus,
+  emptyPattern,
   type LatestScaleReport,
   patternCell,
   patternReportCount,
   type ScalePattern,
+  type ScaleReportSummary,
   type UsualStatus,
   usuallyOpenBlocks,
+  usualStatusAt,
 } from "@/lib/scale-status";
-import type { Scale } from "@/lib/scales";
+import { SCALES, type Scale } from "@/lib/scales";
 
 /** A scale with its reports, as the map and list show it. */
 export type ScaleView = Scale & {
@@ -22,6 +27,35 @@ export type ScaleView = Scale & {
   /** Moved by visitors away from the official coordinates. */
   adjusted: boolean;
 };
+
+/**
+ * Every scale with its status at `now`. Each one shows even when its reports
+ * failed to load: just with no status. `latestFor` overrides the newest report
+ * (the History tab passes the newest one made before the selected time).
+ */
+export function buildScaleViews(
+  summaries: readonly ScaleReportSummary[],
+  now: number,
+  latestFor?: (scaleId: string) => LatestScaleReport | null,
+): ScaleView[] {
+  const reports = new Map(summaries.map((r) => [r.scaleId, r]));
+  return SCALES.map((scale) => {
+    const r = reports.get(scale.id);
+    const pattern = r?.pattern ?? emptyPattern();
+    const position = r?.position ?? null;
+    const latest = latestFor ? latestFor(scale.id) : (r?.latest ?? null);
+    return {
+      ...scale,
+      lat: position?.lat ?? scale.lat,
+      lng: position?.lng ?? scale.lng,
+      adjusted: position !== null,
+      latest,
+      pattern,
+      status: currentScaleStatus(latest, now),
+      usual: usualStatusAt(pattern, now),
+    };
+  });
+}
 
 export const SCALE_STATUS_STYLES: Record<CurrentScaleStatus, { dot: string; text: string; label: string }> = {
   open: {
@@ -41,8 +75,20 @@ export const SCALE_STATUS_STYLES: Record<CurrentScaleStatus, { dot: string; text
   },
 };
 
-/** "Open · reported 20 min ago via Facebook post", or what reports usually say. */
-export function ScaleStatusLine({ scale, now }: { scale: ScaleView; now: number }) {
+/**
+ * "Open · reported 20 min ago via Facebook post", or what reports usually say.
+ * With `historical`, `now` is the History tab's selected time, and the line
+ * says how long before it the report was made.
+ */
+export function ScaleStatusLine({
+  scale,
+  now,
+  historical = false,
+}: {
+  scale: ScaleView;
+  now: number;
+  historical?: boolean;
+}) {
   const style = SCALE_STATUS_STYLES[scale.status];
   const latest = scale.latest;
   const platform = latest && latest.source !== "manual" ? PLATFORM_LABELS[latest.source as SourcePlatform] : null;
@@ -52,7 +98,10 @@ export function ScaleStatusLine({ scale, now }: { scale: ScaleView; now: number 
       {scale.status !== "unknown" && latest ? (
         <>
           {" "}
-          · reported {timeAgo(latest.at, now)}
+          ·{" "}
+          {historical
+            ? `reported ${timeBeforeSnapshot(latest.at, now)} (${formatAlbertaTime(new Date(latest.at).getTime())})`
+            : `reported ${timeAgo(latest.at, now)}`}
           {platform && latest.postUrl ? (
             <>
               {" "}
@@ -66,7 +115,7 @@ export function ScaleStatusLine({ scale, now }: { scale: ScaleView; now: number 
           ) : null}
         </>
       ) : scale.usual ? (
-        ` · usually ${scale.usual.status} around now`
+        ` · usually ${scale.usual.status} around ${historical ? "then" : "now"}`
       ) : null}
     </span>
   );

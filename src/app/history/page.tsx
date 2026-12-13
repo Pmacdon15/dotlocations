@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { HistoryExplorer, type InitialHistoryPayload } from "@/components/history-explorer";
 import { HistorySkeleton } from "@/components/skeletons";
 import { ViewTabs } from "@/components/view-tabs";
-import { getHistoricalSightings, getHistoryBounds } from "@/dal/history";
+import { getHistoricalScaleReports, getHistoricalSightings, getHistoryBounds } from "@/dal/history";
+import { getScaleReports } from "@/dal/scales";
 import { withFallback } from "@/lib/fallback";
 import { albertaDateString, computeHistoryWindow, DEFAULT_HISTORY_RANGE } from "@/lib/history";
 import { buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
@@ -39,18 +40,24 @@ async function loadInitialHistory(): Promise<InitialHistoryPayload> {
   const fromIso = new Date(window.startMs).toISOString();
   const toIso = new Date(Math.ceil(window.endMs / 60_000) * 60_000).toISOString();
 
-  const [sightingsResult, boundsResult] = await Promise.all([
+  const [sightingsResult, boundsResult, scaleHistoryResult, scaleSummaryResult] = await Promise.all([
     withFallback("getHistoricalSightings", [], () => getHistoricalSightings(fromIso, toIso)),
     withFallback("getHistoryBounds", { earliestAt: null, totalSightings: 0 }, getHistoryBounds),
+    withFallback("getHistoricalScaleReports", [], () => getHistoricalScaleReports(fromIso, toIso)),
+    // Usual hours and visitor-adjusted positions; without them every scale still shows.
+    withFallback("getScaleReports", [], getScaleReports),
   ]);
 
   return {
     sightings: sightingsResult.data,
+    scaleReports: scaleHistoryResult.data,
+    scaleSummaries: scaleSummaryResult.data,
     bounds: boundsResult.data,
     range: DEFAULT_HISTORY_RANGE,
     endDate,
     nowMs,
     failed: sightingsResult.failed,
+    scalesFailed: scaleHistoryResult.failed,
   };
 }
 
@@ -77,7 +84,9 @@ export default function HistoryPage() {
       <p className="mt-6 text-sm text-slate-600 dark:text-slate-300">
         Historical snapshots replay the same pin rules as the live map: red pins were reported or confirmed within 4
         hours of the selected time, grey pins were 4–12 hours old or marked &ldquo;Not there&rdquo;, and pins disappear
-        12 hours after their last confirmation.
+        12 hours after their last confirmation. Square icons are Alberta&apos;s fixed weigh scales: green when someone
+        reported it open in the 3 hours before the selected time, dark grey when reported closed, white with no recent
+        report.
       </p>
     </main>
   );
