@@ -66,7 +66,7 @@ export const SITE_FAQS: readonly FaqItem[] = [
   {
     question: "How do the weigh scale icons work?",
     answer:
-      'The square icons are Alberta\'s fixed commercial vehicle scales: the staffed vehicle inspection stations and the unstaffed scale sites from the Government of Alberta\'s official station list. Tap one and choose "It\'s open" or "It\'s closed" when you pass it. Green means someone reported it open in the last 3 hours, dark means closed, and white means nobody has said. Posts like "Balzac scales open" from the social groups we monitor count too. Reports from the last 90 days build each scale\'s usual hours, so you can see when it tends to be open.',
+      'The square icons are Alberta\'s fixed commercial vehicle scales: the staffed vehicle inspection stations and the unstaffed scale sites from the Government of Alberta\'s official station list. Tap one and choose "It\'s open" or "It\'s closed" when you pass it. Green means someone reported it open in the last 3 hours (with a red outline when it is a staffed inspection station), dark means closed, and white means nobody has said. Posts like "Balzac scales open" from the social groups we monitor count too. Reports from the last 90 days build each scale\'s usual hours, so you can see when it tends to be open.',
   },
   {
     question: "Which Alberta highways and cities does AB DOT Watch cover?",

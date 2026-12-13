@@ -75,6 +75,16 @@ export const SCALE_STATUS_STYLES: Record<CurrentScaleStatus, { dot: string; text
   },
 };
 
+/** Open and staffed (a VIS, not an unstaffed MIS): outlined in red on the map and list. */
+export function isOpenAndStaffed(scale: Pick<ScaleView, "status" | "kind">): boolean {
+  return scale.status === "open" && scale.kind === "vis";
+}
+
+/** Tailwind classes for a scale's status swatch, with the red outline for open, staffed scales. */
+export function scaleDotClass(scale: Pick<ScaleView, "status" | "kind">): string {
+  return isOpenAndStaffed(scale) ? "border-red-600 bg-emerald-500" : SCALE_STATUS_STYLES[scale.status].dot;
+}
+
 /**
  * "Open · reported 20 min ago via Facebook post", or what reports usually say.
  * With `historical`, `now` is the History tab's selected time, and the line
