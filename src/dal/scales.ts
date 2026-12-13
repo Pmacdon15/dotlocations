@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
+import { sourceLinkFor } from "@/lib/ingest/sources";
 import { BLOCK_HOURS, BLOCKS_PER_DAY, emptyPattern, PATTERN_DAYS, type ScaleReportSummary } from "@/lib/scale-status";
 import { isScaleId, SCALES } from "@/lib/scales";
 
@@ -11,6 +12,8 @@ type LatestRow = {
   status: "open" | "closed";
   source: string;
   post_url: string | null;
+  post_source_id: string | null;
+  post_id: string | null;
   created_at: string | Date;
 };
 
@@ -31,9 +34,23 @@ export async function getScaleReports(): Promise<ScaleReportSummary[]> {
   const db = sql();
   const [latest, pattern, moves] = (await Promise.all([
     db`
-      select distinct on (scale_id) scale_id, status, source, post_url, created_at
-      from scale_reports
-      order by scale_id, created_at desc
+      select l.scale_id, l.status, l.source, l.post_url, l.created_at,
+             p.source_id as post_source_id, p.post_id
+      from (
+        select distinct on (scale_id) scale_id, status, source, post_url, created_at
+        from scale_reports
+        order by scale_id, created_at desc
+      ) l
+      left join lateral (
+        -- The ingested post the report was read from: same time, same scale.
+        select ip.source_id, ip.post_id
+        from ingested_posts ip
+        where l.source <> 'manual'
+          and ip.posted_at = l.created_at
+          and ip.parsed->>'scale_id' = l.scale_id
+        order by (ip.post_url is not null) desc
+        limit 1
+      ) p on true
     `,
     // One vote per person (or post) per scale, status and hour, so a single
     // visitor tapping again and again can't skew the usual hours.
@@ -65,7 +82,7 @@ export async function getScaleReports(): Promise<ScaleReportSummary[]> {
       status: r.status,
       at: new Date(r.created_at).toISOString(),
       source: r.source,
-      postUrl: r.post_url,
+      sourceLink: r.source === "manual" ? null : sourceLinkFor(r.post_source_id, r.post_id, r.post_url),
     };
   }
   for (const r of pattern) {

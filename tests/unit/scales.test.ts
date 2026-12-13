@@ -47,7 +47,7 @@ describe("scale status", () => {
     status,
     at: ago(age),
     source: "manual",
-    postUrl: null,
+    sourceLink: null,
   });
 
   it("follows the newest report for 3 hours, then is unknown", () => {
@@ -154,7 +154,7 @@ describe("latestScaleReportsAt", () => {
     status,
     at: ago(msAgo),
     source: "manual",
-    postUrl: null,
+    sourceLink: null,
   });
 
   it("picks each scale's newest report made at or before the selected time", () => {
@@ -189,7 +189,7 @@ describe("scaleReportsInWindow", () => {
     status,
     at: ago(msAgo),
     source: "facebook",
-    postUrl: "https://facebook.com/post",
+    sourceLink: { href: "https://facebook.com/post", kind: "post", platform: "facebook", platformLabel: "Facebook" },
   });
 
   it("keeps only the reports made inside the window, oldest first", () => {

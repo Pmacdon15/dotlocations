@@ -48,7 +48,7 @@ import {
 import { getScale, scaleTitle } from "@/lib/scales";
 import { HEAT_LEGEND_GRADIENT } from "./heatmap-overlay";
 import { LocationSearch, type VisibleSighting } from "./location-search";
-import { buildScaleViews, type ScaleView } from "./scale-details";
+import { buildScaleViews, type ScaleView, sourceLinkText } from "./scale-details";
 import type { Draft, FocusSpot, Selection } from "./sightings-explorer";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
@@ -849,6 +849,19 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
                   >
                     {scaleReportLabel(r)}
                   </button>
+                  {r.sourceLink ? (
+                    <>
+                      {" · "}
+                      <a
+                        href={r.sourceLink.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+                      >
+                        View {sourceLinkText(r.sourceLink)}
+                      </a>
+                    </>
+                  ) : null}
                 </li>
               ))}
             </ul>

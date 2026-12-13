@@ -7,6 +7,9 @@
  *     its weekday and 3-hour block in Alberta time, so a scale that people keep
  *     reporting open on Tuesday mornings shows as "usually open" then.
  */
+
+import type { SourceLink } from "@/lib/ingest/sources";
+
 export const SCALE_STATUSES = ["open", "closed"] as const;
 export type ScaleStatus = (typeof SCALE_STATUSES)[number];
 
@@ -25,7 +28,8 @@ export type LatestScaleReport = {
   at: string;
   /** "manual" for a tap on the site, else the social platform. */
   source: string;
-  postUrl: string | null;
+  /** Where the report was read from (the social post, else its group), like a sighting's link. */
+  sourceLink: SourceLink | null;
 };
 
 /** Report counts per weekday block: index = weekday (0 = Sunday) * BLOCKS_PER_DAY + block. */
@@ -125,7 +129,7 @@ export function latestScaleReportsAt(
     const prev = newestAt.get(r.scaleId);
     if (prev !== undefined && prev >= at) continue;
     newestAt.set(r.scaleId, at);
-    out.set(r.scaleId, { status: r.status, at: r.at, source: r.source, postUrl: r.postUrl });
+    out.set(r.scaleId, { status: r.status, at: r.at, source: r.source, sourceLink: r.sourceLink });
   }
   return out;
 }

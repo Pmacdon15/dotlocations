@@ -42,6 +42,7 @@ CREATE TABLE ingested_posts (
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (source_id, post_id)
 );
+CREATE INDEX ingested_posts_posted_at_idx ON ingested_posts (posted_at);
 
 CREATE TABLE sighting_moves (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
