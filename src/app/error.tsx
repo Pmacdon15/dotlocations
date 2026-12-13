@@ -1,11 +1,14 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
 
 /** Last-resort fallback for any page that still throws (for example a database outage). */
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error(error);
+    // React's error boundary would otherwise swallow it: report it to Sentry.
+    Sentry.captureException(error);
   }, [error]);
 
   const digest = error instanceof Error && "digest" in error ? String(error.digest) : null;

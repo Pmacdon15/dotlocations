@@ -1,3 +1,4 @@
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import { withWorkflow } from "workflow/next";
 
@@ -5,6 +6,12 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    // A reused Turbopack disk cache has made Vercel builds run src/instrumentation.ts
+    // through PostCSS ("CssSyntaxError: Unknown word SENTRY_TUNNEL") in pats-pretrips.
+    // Production builds start clean instead; `next dev` keeps its cache.
+    turbopackFileSystemCacheForBuild: false,
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -36,4 +43,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withWorkflow(nextConfig);
+export default withSentryConfig(withWorkflow(nextConfig), {
+  org: "pat-mac",
+  project: "dotlocations",
+  // Source maps upload only when SENTRY_AUTH_TOKEN is set (on Vercel), so stack
+  // traces in Sentry, and the issues Claude fixes, show real code.
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
+  silent: !process.env.CI,
+  telemetry: false,
+});
