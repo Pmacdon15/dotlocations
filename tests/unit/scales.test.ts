@@ -13,6 +13,7 @@ import {
   PATTERN_CELLS,
   patternCell,
   STATUS_FRESH_FOR_MS,
+  scaleReportsInWindow,
   usuallyOpenBlocks,
   usualStatusAt,
 } from "@/lib/scale-status";
@@ -178,5 +179,30 @@ describe("latestScaleReportsAt", () => {
   it("does not depend on the order reports arrive in", () => {
     const reports = [report("airdrie-vis", "open", 1 * HOUR), report("airdrie-vis", "closed", 2 * HOUR)];
     expect(latestScaleReportsAt(reports, NOW).get("airdrie-vis")?.status).toBe("open");
+  });
+});
+
+describe("scaleReportsInWindow", () => {
+  const HOUR = 60 * 60 * 1000;
+  const report = (status: "open" | "closed", msAgo: number): HistoricalScaleReport => ({
+    scaleId: "ardrossan-vis",
+    status,
+    at: ago(msAgo),
+    source: "facebook",
+    postUrl: "https://facebook.com/post",
+  });
+
+  it("keeps only the reports made inside the window, oldest first", () => {
+    const reports = [report("closed", 1 * HOUR), report("open", 30 * HOUR), report("open", 50 * HOUR)];
+    const inWindow = scaleReportsInWindow(reports, NOW - 48 * HOUR, NOW);
+    expect(inWindow.map((r) => r.status)).toEqual(["open", "closed"]);
+    expect(inWindow[0].at).toBe(ago(30 * HOUR));
+  });
+
+  it("keeps a report long after it stopped deciding the status", () => {
+    // A Saturday post is still in a 7-day window on Sunday, though the scale reads "no recent reports" by then.
+    const inWindow = scaleReportsInWindow([report("open", 20 * HOUR)], NOW - 7 * 24 * HOUR, NOW);
+    expect(inWindow).toHaveLength(1);
+    expect(currentScaleStatus(inWindow[0], NOW)).toBe("unknown");
   });
 });

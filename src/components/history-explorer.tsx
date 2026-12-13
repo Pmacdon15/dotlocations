@@ -28,6 +28,7 @@ import {
   timeBeforeSnapshot,
   timestampForStep,
 } from "@/lib/history";
+import { PLATFORM_LABELS, type SourcePlatform } from "@/lib/ingest/sources";
 import { notThereText } from "@/lib/lifecycle";
 import type { LocationSuggestion } from "@/lib/location-search";
 import {
@@ -38,7 +39,13 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
-import { type HistoricalScaleReport, latestScaleReportsAt, type ScaleReportSummary } from "@/lib/scale-status";
+import {
+  type HistoricalScaleReport,
+  latestScaleReportsAt,
+  type ScaleReportSummary,
+  scaleReportsInWindow,
+} from "@/lib/scale-status";
+import { getScale, scaleTitle } from "@/lib/scales";
 import { HEAT_LEGEND_GRADIENT } from "./heatmap-overlay";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { buildScaleViews, type ScaleView } from "./scale-details";
@@ -182,6 +189,13 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     }
     return { activeCount: active, unconfirmedCount: snapshot.length - active };
   }, [snapshot]);
+
+  // Scale reports only decide a scale's status for a few hours, so mark each one
+  // on the timeline; otherwise one from days ago can't be found by scrubbing.
+  const windowScaleReports = useMemo(
+    () => scaleReportsInWindow(scaleHistory, window.startMs, window.endMs),
+    [scaleHistory, window.startMs, window.endMs],
+  );
 
   const activity = useMemo(
     () => buildActivityBuckets(history, window.startMs, window.endMs, BUCKET_COUNT),
@@ -481,6 +495,14 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     setLocationNote(null);
   }
 
+  function jumpToScaleReport(report: HistoricalScaleReport) {
+    setPlaying(false);
+    // Round up so the selected time is at or after the report, where it decides the status.
+    const atMs = new Date(report.at).getTime();
+    const step = stepForTimestamp(window, atMs);
+    setStep(window.startMs + step * window.stepMs < atMs ? Math.min(window.stepCount, step + 1) : step);
+  }
+
   const sliderMax = Math.max(1, window.stepCount);
   const sliderStyle = {
     "--attr-min": 0,
@@ -742,6 +764,29 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
           })}
         </div>
 
+        {windowScaleReports.length > 0 ? (
+          <div aria-hidden="true" className="relative mx-2 mt-1 h-2.5" title="Weigh scale reports">
+            {windowScaleReports.map((r) => {
+              const atMs = new Date(r.at).getTime();
+              const span = Math.max(1, window.endMs - window.startMs);
+              const left = Math.min(100, Math.max(0, ((atMs - window.startMs) / span) * 100));
+              return (
+                <button
+                  key={`${r.scaleId}-${r.at}-${r.status}`}
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => jumpToScaleReport(r)}
+                  title={scaleReportLabel(r)}
+                  style={{ left: `${left}%` }}
+                  className={`absolute top-0 h-2.5 w-1.5 -translate-x-1/2 cursor-pointer rounded-xs ${
+                    r.status === "open" ? "bg-emerald-500 hover:bg-emerald-600" : "bg-slate-500 hover:bg-slate-700"
+                  }`}
+                />
+              );
+            })}
+          </div>
+        ) : null}
+
         <div className="px-0.5">
           <label htmlFor={sliderId} className="sr-only">
             Timeline date and time
@@ -789,6 +834,26 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
             </button>
           ) : null}
         </div>
+        {windowScaleReports.length > 0 ? (
+          <details className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+            <summary className="cursor-pointer font-medium">
+              Weigh scale reports in this window ({windowScaleReports.length})
+            </summary>
+            <ul className="mt-1 space-y-0.5">
+              {[...windowScaleReports].reverse().map((r) => (
+                <li key={`${r.scaleId}-${r.at}-${r.status}`}>
+                  <button
+                    type="button"
+                    onClick={() => jumpToScaleReport(r)}
+                    className="text-left text-blue-700 underline hover:text-blue-800 dark:text-blue-400"
+                  >
+                    {scaleReportLabel(r)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </section>
 
       <div ref={mapRef} className="scroll-mt-4">
@@ -1234,4 +1299,15 @@ function PauseIcon({ className }: { className?: string }) {
       <rect x="9.25" y="2.5" width="3.25" height="11" rx="0.75" />
     </svg>
   );
+}
+
+/** "Ardrossan scale (Hwy 16) open · Sat, Dec 12, 10:15 AM · Facebook". */
+function scaleReportLabel(report: HistoricalScaleReport): string {
+  const scale = getScale(report.scaleId);
+  const name = scale ? scaleTitle(scale) : report.scaleId;
+  const source =
+    report.source === "manual"
+      ? "Community report"
+      : (PLATFORM_LABELS[report.source as SourcePlatform] ?? report.source);
+  return `${name} ${report.status} · ${formatAlbertaDateTime(new Date(report.at).getTime())} · ${source}`;
 }
