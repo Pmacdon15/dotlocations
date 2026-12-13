@@ -27,7 +27,14 @@ import { notThereText, type SightingState, timeAgo } from "@/lib/lifecycle";
 import type { ScaleStatus } from "@/lib/scale-status";
 import { SCALE_KIND_LABELS, SCALES_SOURCE_URL, scaleTitle } from "@/lib/scales";
 import { HeatmapOverlay } from "./heatmap-overlay";
-import { SCALE_STATUS_STYLES, ScaleIcon, ScaleStatusLine, ScaleUsualHours, type ScaleView } from "./scale-details";
+import {
+  isOpenAndStaffed,
+  SCALE_STATUS_STYLES,
+  ScaleIcon,
+  ScaleStatusLine,
+  ScaleUsualHours,
+  type ScaleView,
+} from "./scale-details";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -506,11 +513,13 @@ export default function SightingsMap({
               >
                 <span
                   className={`flex h-7 w-7 items-center justify-center rounded-md border-2 shadow-md ${
-                    sc.status === "open"
-                      ? "border-emerald-900 bg-emerald-500 text-white"
-                      : sc.status === "closed"
-                        ? "border-slate-950 bg-slate-700 text-white"
-                        : "border-slate-600 bg-white text-slate-700"
+                    isOpenAndStaffed(sc)
+                      ? "border-red-600 bg-emerald-500 text-white ring-2 ring-red-600"
+                      : sc.status === "open"
+                        ? "border-emerald-900 bg-emerald-500 text-white"
+                        : sc.status === "closed"
+                          ? "border-slate-950 bg-slate-700 text-white"
+                          : "border-slate-600 bg-white text-slate-700"
                   }`}
                 >
                   <ScaleIcon className="h-5 w-5" />

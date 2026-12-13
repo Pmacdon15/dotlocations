@@ -1,6 +1,6 @@
 import type { ScaleStatus } from "@/lib/scale-status";
 import { SCALE_KIND_LABELS, scaleTitle } from "@/lib/scales";
-import { SCALE_STATUS_STYLES, ScaleStatusLine, ScaleUsualHours, type ScaleView } from "./scale-details";
+import { ScaleStatusLine, ScaleUsualHours, type ScaleView, scaleDotClass } from "./scale-details";
 
 /**
  * The fixed weigh scales under the map: ones with a fresh open/closed report
@@ -85,10 +85,7 @@ function ScaleRow({
   return (
     <li className="rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
       <div className="flex items-start gap-2.5">
-        <span
-          className={`mt-1.5 h-3 w-3 shrink-0 rounded-sm border ${SCALE_STATUS_STYLES[scale.status].dot}`}
-          aria-hidden
-        />
+        <span className={`mt-1.5 h-3 w-3 shrink-0 rounded-sm border ${scaleDotClass(scale)}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <button
             type="button"
