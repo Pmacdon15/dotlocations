@@ -129,3 +129,20 @@ export function latestScaleReportsAt(
   }
   return out;
 }
+
+/**
+ * The reports made inside `[startMs, endMs]`, oldest first, so the History tab
+ * can mark each one on its timeline. The reports fetched from just before the
+ * window (which only decide the status at its start) are left out.
+ */
+export function scaleReportsInWindow(
+  reports: readonly HistoricalScaleReport[],
+  startMs: number,
+  endMs: number,
+): HistoricalScaleReport[] {
+  return reports
+    .map((r) => ({ r, at: new Date(r.at).getTime() }))
+    .filter(({ at }) => Number.isFinite(at) && at >= startMs && at <= endMs)
+    .sort((a, b) => a.at - b.at)
+    .map(({ r }) => r);
+}
