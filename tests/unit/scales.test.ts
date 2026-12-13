@@ -7,6 +7,8 @@ import {
   cellLabel,
   currentScaleStatus,
   emptyPattern,
+  type HistoricalScaleReport,
+  latestScaleReportsAt,
   MIN_PATTERN_REPORTS,
   PATTERN_CELLS,
   patternCell,
@@ -141,5 +143,40 @@ describe("adjusting a scale's location", () => {
       /Someone just adjusted/,
     );
     expect(scaleMoveProblem(check({ lat: 50, lng: -125 }))).toMatch(/inside Alberta/);
+  });
+});
+
+describe("latestScaleReportsAt", () => {
+  const HOUR = 60 * 60 * 1000;
+  const report = (scaleId: string, status: "open" | "closed", msAgo: number): HistoricalScaleReport => ({
+    scaleId,
+    status,
+    at: ago(msAgo),
+    source: "manual",
+    postUrl: null,
+  });
+
+  it("picks each scale's newest report made at or before the selected time", () => {
+    const reports = [
+      report("airdrie-vis", "open", 5 * HOUR),
+      report("airdrie-vis", "closed", 2 * HOUR),
+      report("airdrie-vis", "open", 1 * HOUR),
+      report("ardrossan-vis", "closed", 3 * HOUR),
+    ];
+    const at = NOW - 90 * 60 * 1000;
+    const latest = latestScaleReportsAt(reports, at);
+    expect(latest.get("airdrie-vis")?.status).toBe("closed");
+    expect(latest.get("ardrossan-vis")?.status).toBe("closed");
+    expect(currentScaleStatus(latest.get("airdrie-vis") ?? null, at)).toBe("closed");
+  });
+
+  it("ignores reports made after the selected time", () => {
+    const latest = latestScaleReportsAt([report("airdrie-vis", "open", 1 * HOUR)], NOW - 2 * HOUR);
+    expect(latest.has("airdrie-vis")).toBe(false);
+  });
+
+  it("does not depend on the order reports arrive in", () => {
+    const reports = [report("airdrie-vis", "open", 1 * HOUR), report("airdrie-vis", "closed", 2 * HOUR)];
+    expect(latestScaleReportsAt(reports, NOW).get("airdrie-vis")?.status).toBe("open");
   });
 });

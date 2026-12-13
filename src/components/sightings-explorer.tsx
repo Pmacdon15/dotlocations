@@ -19,12 +19,12 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
-import { currentScaleStatus, emptyPattern, type ScaleReportSummary, usualStatusAt } from "@/lib/scale-status";
-import { SCALES, scaleTitle } from "@/lib/scales";
+import type { ScaleReportSummary } from "@/lib/scale-status";
+import { scaleTitle } from "@/lib/scales";
 import { LocationSearch, type VisibleSighting } from "./location-search";
 import { MonitoredSources } from "./monitored-sources";
 import { type AlertPresetRequest, PushAlertsControl } from "./push-alerts-dialog";
-import type { ScaleView } from "./scale-details";
+import { buildScaleViews, type ScaleView } from "./scale-details";
 import { ScalesPanel } from "./scales-panel";
 import type { AlertZone } from "./sightings-map";
 import { useNow } from "./use-now";
@@ -107,25 +107,7 @@ export function SightingsExplorer({
     return out;
   }, [all, now]);
 
-  // Every scale shows even when its reports failed to load: just with no status.
-  const scales = useMemo<ScaleView[]>(() => {
-    const reports = new Map(scaleReports.map((r) => [r.scaleId, r]));
-    return SCALES.map((scale) => {
-      const r = reports.get(scale.id);
-      const pattern = r?.pattern ?? emptyPattern();
-      const position = r?.position ?? null;
-      return {
-        ...scale,
-        lat: position?.lat ?? scale.lat,
-        lng: position?.lng ?? scale.lng,
-        adjusted: position !== null,
-        latest: r?.latest ?? null,
-        pattern,
-        status: currentScaleStatus(r?.latest ?? null, now),
-        usual: usualStatusAt(pattern, now),
-      };
-    });
-  }, [scaleReports, now]);
+  const scales = useMemo<ScaleView[]>(() => buildScaleViews(scaleReports, now), [scaleReports, now]);
 
   const nearby = useMemo(
     () => (focusSpot ? summarizeNearby(focusSpot, visible, nearbyRadiusKm) : null),

@@ -38,7 +38,7 @@ export type AlertZone = { lat: number; lng: number; radiusKm: number };
 
 type Props = {
   sightings: (Sighting & { state: SightingState })[];
-  /** Fixed weigh scales with their status. Left out on the History tab. */
+  /** Fixed weigh scales with their status (on the History tab, as it was at the selected time). */
   scales?: ScaleView[];
   now: number;
   mode?: "live" | "history";
@@ -440,13 +440,13 @@ export default function SightingsMap({
           <AlertRadiusCircle zone={alertZone} dark={dark} />
         ) : null}
         {!isHistory ? <TrafficLayer /> : null}
-        {!isHistory && (scales.length > 0 || (alertZone && onToggleAlertArea)) ? (
+        {scales.length > 0 || (!isHistory && alertZone && onToggleAlertArea) ? (
           <MapControl position={ControlPosition.TOP_LEFT}>
             <div className="flex flex-wrap">
               {scales.length ? (
                 <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
               ) : null}
-              {alertZone && onToggleAlertArea ? (
+              {!isHistory && alertZone && onToggleAlertArea ? (
                 <LayerToggle label="Alert area" on={showAlertArea} onToggle={onToggleAlertArea} />
               ) : null}
             </div>
@@ -531,7 +531,7 @@ export default function SightingsMap({
                 {SCALE_KIND_LABELS[openScale.kind]} · {openScale.name}
               </p>
               <p>
-                <ScaleStatusLine scale={openScale} now={now} />
+                <ScaleStatusLine scale={openScale} now={now} historical={isHistory} />
               </p>
               <ScaleUsualHours scale={openScale} now={now} />
               {onScaleReport ? (

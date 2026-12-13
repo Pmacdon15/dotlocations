@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { SCALES_TAG } from "@/dal/scales";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { sql } from "@/lib/db";
 import {
@@ -10,6 +11,8 @@ import {
   type RawReportEvent,
 } from "@/lib/history";
 import { sourceLinkFor } from "@/lib/ingest/sources";
+import { type HistoricalScaleReport, STATUS_FRESH_FOR_MS } from "@/lib/scale-status";
+import { isScaleId } from "@/lib/scales";
 
 type HistoryRow = {
   id: string;
@@ -144,4 +147,52 @@ export async function getHistoricalSightings(fromIso: string, toIso: string): Pr
       sourceLink: sourceLinkFor(r.post_source_id, r.post_id, r.post_url),
     };
   });
+}
+
+type ScaleReportRow = {
+  scale_id: string;
+  status: "open" | "closed";
+  source: string;
+  post_url: string | null;
+  created_at: string | Date;
+};
+
+/**
+ * Every weigh-scale open/closed report that can decide a scale's status during
+ * `[fromIso, toIso]`: those made in the window, plus those from the
+ * STATUS_FRESH_FOR_MS before it, which still count at the window's start.
+ */
+export async function getHistoricalScaleReports(fromIso: string, toIso: string): Promise<HistoricalScaleReport[]> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 120, expire: 3600 });
+  cacheTag(SCALES_TAG);
+
+  const fromMs = new Date(fromIso).getTime();
+  const toMs = new Date(toIso).getTime();
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || fromMs > toMs) return [];
+
+  const boundedFromMs = Math.max(fromMs, toMs - MAX_HISTORY_WINDOW_MS);
+  const sinceIso = new Date(boundedFromMs - STATUS_FRESH_FOR_MS).toISOString();
+
+  const rows = (await sql()`
+    select scale_id, status, source, post_url, created_at
+    from scale_reports
+    where created_at > ${sinceIso}::timestamptz
+      and created_at <= ${toIso}::timestamptz
+    order by created_at asc
+    limit 5000
+  `) as ScaleReportRow[];
+
+  const out: HistoricalScaleReport[] = [];
+  for (const r of rows) {
+    if (!isScaleId(r.scale_id) || (r.status !== "open" && r.status !== "closed")) continue;
+    out.push({
+      scaleId: r.scale_id,
+      status: r.status,
+      at: new Date(r.created_at).toISOString(),
+      source: r.source,
+      postUrl: r.post_url,
+    });
+  }
+  return out;
 }

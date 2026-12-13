@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const getHistoricalSightings = vi.hoisted(() => vi.fn());
+const getHistoricalScaleReports = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -9,6 +10,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 vi.mock("@/dal/history", () => ({
   getHistoricalSightings,
+  getHistoricalScaleReports,
 }));
 
 import { GET } from "@/app/api/sightings/history/route";
@@ -85,6 +87,32 @@ describe("GET /api/sightings/history", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(await res.json()).toMatchObject({ sightings: [], degraded: true });
+    errSpy.mockRestore();
+  });
+
+  it("returns the window's scale reports alongside the sightings", async () => {
+    const scaleReports = [
+      { scaleId: "airdrie-vis", status: "open", at: "2020-01-02T15:00:00.000Z", source: "manual", postUrl: null },
+    ];
+    getHistoricalSightings.mockResolvedValueOnce([]);
+    getHistoricalScaleReports.mockResolvedValueOnce(scaleReports);
+
+    const res = await call("from=2020-01-01T00:00:00Z&to=2020-01-03T00:00:00Z");
+    const body = await res.json();
+    expect(body.scaleReports).toEqual(scaleReports);
+    expect(body.scalesDegraded).toBe(false);
+    expect(getHistoricalScaleReports).toHaveBeenCalledWith("2020-01-01T00:00:00.000Z", "2020-01-03T00:00:00.000Z");
+  });
+
+  it("keeps sightings but stops caching when only the scale reports fail", async () => {
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getHistoricalSightings.mockResolvedValueOnce([]);
+    getHistoricalScaleReports.mockRejectedValueOnce(new Error("db down"));
+
+    const res = await call("from=2020-01-01T00:00:00Z&to=2020-01-03T00:00:00Z");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toMatchObject({ degraded: false, scalesDegraded: true, scaleReports: [] });
     errSpy.mockRestore();
   });
 });
