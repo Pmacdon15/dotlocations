@@ -78,7 +78,7 @@ describe("formatContext", () => {
       dateCreated: "2026-12-01T00:00:00Z",
       tags: [
         { key: "environment", value: "production" },
-        { key: "url", value: "https://dotlocations.patmac.ca/trips?id=9" },
+        { key: "url", value: "https://www.abdotwatch.com/trips?id=9" },
         { key: "user", value: "id:secret" },
       ],
       entries: [
@@ -183,7 +183,7 @@ describe("formatContext", () => {
         "",
         "## Tags",
         "- environment: production",
-        "- url: https://dotlocations.patmac.ca/trips",
+        "- url: https://www.abdotwatch.com/trips",
         "",
         "## Exception",
         "",

@@ -34,4 +34,4 @@ jobs:
           fi
           curl --fail-with-body -sS \
             -H "Authorization: Bearer $CRON_SECRET" \
-            "https://dotlocations.patmac.ca/api/cron/poll?polls=until-cron"
+            "https://www.abdotwatch.com/api/cron/poll?polls=until-cron"
