@@ -138,10 +138,7 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
   openssl rand -hex 32
   ```
 - In Vercel, adding `CRON_SECRET` automatically sends `Authorization: Bearer $CRON_SECRET` to `/api/cron/poll` when
-  the daily cron in [`vercel.json`](vercel.json) runs.
-- If you also want the post-deploy GitHub Action ([`.github/workflows/poll-after-deploy.yml`](.github/workflows/poll-after-deploy.yml))
-  to start polling after merges to `main`, add the same `CRON_SECRET` under your GitHub repo's
-  **Settings → Secrets and variables → Actions**, and update the URL in that workflow to your own domain.
+  the hourly cron in [`vercel.json`](vercel.json) runs.
 - Optionally generate a separate random string for `RATE_LIMIT_SALT` (used to salt hashed client IPs for rate
   limiting; falls back to `CRON_SECRET`).
 
@@ -163,10 +160,12 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 
 ## Polling
 
-`vercel.json` runs `/api/cron/poll` daily (works on any plan). It starts `pollSourcesForADay`, which polls
-enabled sources in `src/lib/ingest/sources.ts` on their configured cadences (`everyPolls`: hourly for primary
-Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads; every 4 h
-for TikTok), then sleeps an hour, 24 times. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
+`vercel.json` calls `/api/cron/poll` every hour (hourly crons need the Vercel Pro plan). The route polls on an
+Alberta-time schedule (`America/Edmonton`, so it follows Alberta's UTC offset through the year): every hour from 6 am to 6 pm, then at
+10 pm and 2 am; other hours return without polling. Each poll starts `pollSources`, which reads the enabled
+sources in `src/lib/ingest/sources.ts` that are due. In the daytime each source keeps its cadence (`everyPolls`:
+hourly for primary Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads;
+every 4 h for TikTok); the night polls read every enabled source. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
 so nothing is parsed twice. Whenever a scan pins a sighting or detects an open weigh scale (or a visitor
 submits one manually), everyone with an enabled push subscription whose radius covers that location receives
 a Web Push alert (deduped via `push_deliveries`).

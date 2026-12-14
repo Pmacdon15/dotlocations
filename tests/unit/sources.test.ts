@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  albertaHour,
   DEFAULT_MIN_CONFIDENCE,
   enabledFacebookGroups,
   enabledSources,
   enabledSourcesByPlatform,
   facebookLinkFor,
   isAcceptedSighting,
+  isPollHour,
   MAIN_GROUP,
   SOURCES,
   type Source,
@@ -39,15 +41,34 @@ describe("SOURCES registry", () => {
 });
 
 describe("shouldPollSource", () => {
-  it("respects enabled flag and everyPolls cadence", () => {
-    const hourly = SOURCES.find((s) => s.id === "fb-alberta-dot-sting-locations")!;
-    const everyTwo = SOURCES.find((s) => s.id === "ig-hashtag-yyctraffic")!;
-    const everyFour = SOURCES.find((s) => s.id === "tiktok-alberta-dot")!;
+  const hourly = SOURCES.find((s) => s.id === "fb-alberta-dot-sting-locations")!;
+  const everyTwo = SOURCES.find((s) => s.id === "ig-hashtag-yyctraffic")!;
+  const everyFour = SOURCES.find((s) => s.id === "tiktok-alberta-dot")!;
+  const polledAt = (source: Source) =>
+    Array.from({ length: 24 }, (_, h) => h).filter((h) => shouldPollSource(source, h));
 
-    expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(hourly, i))).toEqual([true, true, true, true, true]);
-    expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(everyTwo, i))).toEqual([true, false, true, false, true]);
-    expect([0, 1, 2, 3, 4].map((i) => shouldPollSource(everyFour, i))).toEqual([true, false, false, false, true]);
-    expect(shouldPollSource({ ...hourly, enabled: false }, 0)).toBe(false);
+  it("keeps each source's daytime cadence and polls every source at 10 pm and 2 am", () => {
+    expect(polledAt(hourly)).toEqual([2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22]);
+    expect(polledAt(everyTwo)).toEqual([2, 6, 8, 10, 12, 14, 16, 18, 22]);
+    expect(polledAt(everyFour)).toEqual([2, 8, 12, 16, 22]);
+  });
+
+  it("never polls a disabled source", () => {
+    expect(polledAt({ ...hourly, enabled: false })).toEqual([]);
+  });
+});
+
+describe("Alberta poll schedule", () => {
+  it("reads the Alberta hour in winter and summer time", () => {
+    expect(albertaHour(new Date("2025-12-10T13:00:00Z"))).toBe(6);
+    expect(albertaHour(new Date("2026-07-10T12:00:00Z"))).toBe(6);
+    expect(albertaHour(new Date("2026-07-10T06:00:00Z"))).toBe(0);
+  });
+
+  it("polls hourly 6 am–6 pm and at 10 pm and 2 am", () => {
+    expect(Array.from({ length: 24 }, (_, h) => h).filter(isPollHour)).toEqual([
+      2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22,
+    ]);
   });
 });
 
@@ -157,7 +178,7 @@ describe("enabledSources and sourceById", () => {
     expect(sourceById(null, list)).toBeUndefined();
   });
   it("never polls a disabled source", () => {
-    for (const s of SOURCES.filter((s) => !s.enabled)) expect(shouldPollSource(s, 0)).toBe(false);
+    for (const s of SOURCES.filter((s) => !s.enabled)) expect(shouldPollSource(s, 8)).toBe(false);
   });
 });
 

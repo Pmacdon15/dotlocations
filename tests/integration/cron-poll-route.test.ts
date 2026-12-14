@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const start = vi.hoisted(() => vi.fn());
 vi.mock("workflow/api", () => ({ start }));
-vi.mock("@/workflows/poll-sources", () => ({ pollSourcesForADay: "pollSourcesForADay" }));
+vi.mock("@/workflows/poll-sources", () => ({ pollSources: "pollSources" }));
 
 import { GET } from "@/app/api/cron/poll/route";
 
@@ -16,6 +16,10 @@ describe("GET /api/cron/poll", () => {
     vi.stubEnv("SCRAPECREATORS_API_KEY", "sc-key");
     vi.stubEnv("ANTHROPIC_API_KEY", "anthropic-key");
     start.mockResolvedValue({ runId: "run_123" });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 10:30 am MDT, a daytime poll hour. Tests use dates whose Alberta offset
+    // is the same in every tzdata version (later ones keep MDT all year).
+    vi.setSystemTime(new Date("2026-07-10T16:30:00Z"));
   });
 
   afterEach(() => {
@@ -46,24 +50,33 @@ describe("GET /api/cron/poll", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it("starts a 24-poll run by default", async () => {
+  it("starts a poll for the current Alberta hour", async () => {
     const res = await call();
-    expect(await res.json()).toEqual({ started: "run_123", polls: 24 });
-    expect(start).toHaveBeenCalledWith("pollSourcesForADay", [24]);
+    expect(await res.json()).toEqual({ started: "run_123", hour: 10 });
+    expect(start).toHaveBeenCalledWith("pollSources", [10]);
   });
 
-  it("honours a valid ?polls=N and ignores an invalid one", async () => {
-    expect(await (await call("?polls=3")).json()).toMatchObject({ polls: 3 });
-    expect(await (await call("?polls=99")).json()).toMatchObject({ polls: 24 });
-    expect(await (await call("?polls=abc")).json()).toMatchObject({ polls: 24 });
+  it("polls hourly from 6 am to 6 pm Alberta time, then only at 10 pm and 2 am", async () => {
+    const polledHours: number[] = [];
+    for (let utc = 0; utc < 24; utc++) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 6, 10, utc, 0, 30)));
+      const body = await (await call()).json();
+      if (body.started) polledHours.push(body.hour);
+    }
+    expect(polledHours.sort((a, b) => a - b)).toEqual([2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22]);
   });
 
-  it("polls until the next daily cron with ?polls=until-cron", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-12-10T03:30:00Z"));
-    expect(await (await call("?polls=until-cron")).json()).toMatchObject({ polls: 9 });
+  it("skips off-schedule night hours without starting a run", async () => {
+    vi.setSystemTime(new Date("2026-07-10T06:00:00Z")); // midnight MDT
+    const res = await call();
+    expect(await res.json()).toEqual({ skipped: "no poll scheduled at 0:00 Alberta time", hour: 0 });
+    expect(start).not.toHaveBeenCalled();
+  });
 
-    vi.setSystemTime(new Date("2026-12-10T12:05:00Z"));
-    expect(await (await call("?polls=until-cron")).json()).toMatchObject({ polls: 1 });
+  it("follows Alberta's UTC offset through the year", async () => {
+    vi.setSystemTime(new Date("2025-12-10T13:00:00Z")); // 6 am MST
+    expect(await (await call()).json()).toMatchObject({ hour: 6, started: "run_123" });
+    vi.setSystemTime(new Date("2026-07-10T12:00:00Z")); // 6 am MDT
+    expect(await (await call()).json()).toMatchObject({ hour: 6, started: "run_123" });
   });
 });
