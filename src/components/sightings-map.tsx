@@ -38,6 +38,42 @@ import {
 } from "./scale-details";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
+/** Markers added to the map per frame while it fills in. */
+const MARKER_BATCH = 8;
+
+/**
+ * How many markers to show: none until `ready`, then MARKER_BATCH more each
+ * frame until all are up, then every marker from then on. Each AdvancedMarker
+ * builds DOM and a Google marker element, and mounting ~50 in one commit was
+ * a 400 ms+ main-thread task on PageSpeed's emulated phone (most of the page's
+ * Total Blocking Time). The preview image covers the map until its tiles have
+ * drawn, so holding markers back until then hides nothing anyone can see.
+ */
+function useMarkerReveal(ready: boolean, total: number): number {
+  const [count, setCount] = useState(0);
+  // Carries progress across effect re-runs (e.g. the history slider changing `total` mid-reveal).
+  const shownRef = useRef(0);
+  const done = count === Number.POSITIVE_INFINITY;
+  useEffect(() => {
+    if (!ready || done) return;
+    let id = 0;
+    const step = () => {
+      shownRef.current += MARKER_BATCH;
+      const shown = shownRef.current;
+      // Once all are up, stay "all": markers for sightings that arrive later show at once.
+      if (shown >= total) {
+        setCount(Number.POSITIVE_INFINITY);
+        return;
+      }
+      setCount(shown);
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [ready, done, total]);
+  return count;
+}
+
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 /** Advanced markers need a Map ID. DEMO_MAP_ID works for development. */
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
@@ -374,6 +410,7 @@ export default function SightingsMap({
   const isHistory = mode === "history";
   // The still preview covers the map until its first tiles have drawn.
   const [tilesLoaded, setTilesLoaded] = useState(false);
+  const markerCount = useMarkerReveal(tilesLoaded, sightings.length + scales.length);
   const dark = usePrefersDark();
   // Google fires dragstart/dragend even for a plain tap on a draggable marker, so only a
   // drag that actually moved the pin counts as a drag; a tap still removes the pin.
@@ -477,7 +514,7 @@ export default function SightingsMap({
             <NearbyRadius focusSpot={focusSpot} radiusKm={nearbyRadiusKm} dark={dark} />
           ) : null}
 
-          {sightings.map((s) => {
+          {sightings.slice(0, markerCount).map((s) => {
             const active = s.state === "active";
             // While its pin is being moved, the old spot stays faintly visible for reference.
             const beingMoved = moving?.id === s.id;
@@ -506,7 +543,7 @@ export default function SightingsMap({
           })}
 
           {showScales
-            ? scales.map((sc) => (
+            ? scales.slice(0, Math.max(0, markerCount - sightings.length)).map((sc) => (
                 <AdvancedMarker
                   className={moving?.id === sc.id ? "opacity-40" : undefined}
                   key={sc.id}

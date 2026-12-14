@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PREVIEW_VIEW, staticMapUrl } from "@/components/map-preview";
+import { DEFAULT_PREVIEW_VIEW, PHONE_SIZE, staticMapUrl } from "@/components/map-preview";
 
 describe("staticMapUrl", () => {
   it("asks for the live map's default view as a 640x640 JPEG at scale 1", () => {
@@ -23,5 +23,11 @@ describe("staticMapUrl", () => {
     const url = new URL(staticMapUrl(DEFAULT_PREVIEW_VIEW, "dark", "KEY", "abc123"));
     expect(url.searchParams.has("map_id")).toBe(false);
     expect(url.searchParams.getAll("style").length).toBeGreaterThan(5);
+  });
+
+  it("asks for the smaller phone size when given one", () => {
+    const url = new URL(staticMapUrl(DEFAULT_PREVIEW_VIEW, "light", "KEY", "", PHONE_SIZE));
+    expect(url.searchParams.get("size")).toBe("448x600");
+    expect(url.searchParams.get("center")).toBe("53.5,-114.5");
   });
 });

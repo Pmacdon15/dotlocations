@@ -14,6 +14,19 @@ const BOX_CLASS = "h-[60vh] min-h-80 w-full overflow-hidden rounded-lg bg-slate-
  */
 const SIZE = 640;
 
+/**
+ * Phones narrower than 480 px get a smaller image cut to their map box (at most
+ * 448 px wide, 60vh tall), about a third fewer pixels than the 640 px square.
+ * It's drawn unscaled and centered like the big one, so it still lines up
+ * with the live map. On PageSpeed's emulated phone (a 380 x 494 box) that's
+ * bytes off the page's largest paint.
+ */
+export const PHONE_SIZE = { width: 448, height: 600 } as const;
+const PHONE_MEDIA = "(max-width: 479px)";
+
+export type PreviewSize = { width: number; height: number };
+const FULL_SIZE: PreviewSize = { width: SIZE, height: SIZE };
+
 /** The live map's default view (see sightings-map.tsx). */
 export const DEFAULT_PREVIEW_VIEW = { lat: ALBERTA_CENTER[0], lng: ALBERTA_CENTER[1], zoom: 6 };
 
@@ -40,11 +53,17 @@ const DARK_STYLES = [
   "feature:water|element:labels.text.fill|color:0x515c6d",
 ];
 
-export function staticMapUrl(view: MapPreviewView, scheme: "light" | "dark", key = API_KEY, mapId = MAP_ID): string {
+export function staticMapUrl(
+  view: MapPreviewView,
+  scheme: "light" | "dark",
+  key = API_KEY,
+  mapId = MAP_ID,
+  size: PreviewSize = FULL_SIZE,
+): string {
   const params = new URLSearchParams({
     center: `${view.lat},${view.lng}`,
     zoom: String(view.zoom),
-    size: `${SIZE}x${SIZE}`,
+    size: `${size.width}x${size.height}`,
     scale: "1",
     format: "jpg",
     key,
@@ -63,7 +82,7 @@ export function staticMapUrl(view: MapPreviewView, scheme: "light" | "dark", key
  * on phones it paints long before the Maps JavaScript runs, and it becomes
  * the page's largest paint (LCP) instead of the live map's first tile.
  *
- * At phone widths the 640 px image is drawn at its natural size, centered, so
+ * At phone widths the image is drawn at its natural size, centered, so
  * it lines up with the live map at the same zoom; wider boxes stretch it to cover.
  *
  * With `overlay`, it covers the live map (which sits in a `relative` box) until
@@ -80,6 +99,8 @@ export function MapPreview({
 
   const light = staticMapUrl(view, "light");
   const dark = staticMapUrl(view, "dark");
+  const lightPhone = staticMapUrl(view, "light", API_KEY, MAP_ID, PHONE_SIZE);
+  const darkPhone = staticMapUrl(view, "dark", API_KEY, MAP_ID, PHONE_SIZE);
 
   return (
     <div
@@ -91,7 +112,10 @@ export function MapPreview({
       aria-hidden={overlay || undefined}
     >
       <picture>
+        {/* The first matching source wins, so the phone ones go first. */}
+        <source media={`(prefers-color-scheme: dark) and ${PHONE_MEDIA}`} srcSet={darkPhone} />
         <source media="(prefers-color-scheme: dark)" srcSet={dark} />
+        <source media={PHONE_MEDIA} srcSet={lightPhone} />
         <img
           src={light}
           alt=""

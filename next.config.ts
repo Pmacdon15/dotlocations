@@ -7,9 +7,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   experimental: {
-    // Tailwind's CSS is ~10 KB: ship it in the HTML instead of as a
-    // render-blocking request (PageSpeed flagged ~140 ms on mobile).
-    inlineCss: true,
+    // Off on purpose. Tailwind's CSS is ~48 KB, and inlining it also copies it
+    // twice into the RSC payload: the home page HTML went from 21 KB to 63 KB
+    // gzipped, and parsing it added ~130 ms of mobile blocking time in Lighthouse.
+    // One cached stylesheet request costs less.
+    inlineCss: false,
     // A reused Turbopack disk cache has made Vercel builds run src/instrumentation.ts
     // through PostCSS ("CssSyntaxError: Unknown word SENTRY_TUNNEL") in pats-pretrips.
     // Production builds start clean instead; `next dev` keeps its cache.
