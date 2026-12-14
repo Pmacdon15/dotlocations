@@ -17,7 +17,16 @@ import {
   usuallyOpenBlocks,
   usualStatusAt,
 } from "@/lib/scale-status";
-import { getScale, isScaleId, SCALE_IDS, SCALES, scaleSearchNames, scaleTitle } from "@/lib/scales";
+import {
+  couldReachScale,
+  getScale,
+  isScaleId,
+  SCALE_IDS,
+  SCALE_SWITCH_WINDOW_MS,
+  SCALES,
+  scaleSearchNames,
+  scaleTitle,
+} from "@/lib/scales";
 
 const NOW = Date.parse("2026-12-08T16:30:00Z"); // Tuesday 9:30 am in Alberta (MST, UTC-7)
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -204,5 +213,33 @@ describe("scaleReportsInWindow", () => {
     const inWindow = scaleReportsInWindow([report("open", 20 * HOUR)], NOW - 7 * 24 * HOUR, NOW);
     expect(inWindow).toHaveLength(1);
     expect(currentScaleStatus(inWindow[0], NOW)).toBe("unknown");
+  });
+});
+
+describe("couldReachScale", () => {
+  const MIN = 60 * 1000;
+  const scale = (id: string) => {
+    const s = getScale(id);
+    if (!s) throw new Error(`no scale ${id}`);
+    return s;
+  };
+
+  it("turns away a second scale reported seconds later", () => {
+    // The 6:50 AM taps on Dec 13: Airdrie, then Coutts four seconds later.
+    expect(couldReachScale(scale("airdrie-vis"), scale("coutts-vis"), 4000)).toBe(false);
+    // Even the closest pair, Cheadle and Strathmore (about 2.8 km), takes over a minute.
+    expect(couldReachScale(scale("cheadle-mis"), scale("strathmore-vis"), 30 * 1000)).toBe(false);
+  });
+
+  it("allows a scale that could have been driven to since", () => {
+    expect(couldReachScale(scale("cheadle-mis"), scale("strathmore-vis"), 3 * MIN)).toBe(true);
+    // Airdrie to Strathmore is about 34 km: 20 minutes is enough at highway speed, 10 is not.
+    expect(couldReachScale(scale("airdrie-vis"), scale("strathmore-vis"), 20 * MIN)).toBe(true);
+    expect(couldReachScale(scale("airdrie-vis"), scale("strathmore-vis"), 10 * MIN)).toBe(false);
+  });
+
+  it("allows anything once the switch window has passed, and the same spot any time", () => {
+    expect(couldReachScale(scale("airdrie-vis"), scale("coutts-vis"), SCALE_SWITCH_WINDOW_MS)).toBe(true);
+    expect(couldReachScale(scale("airdrie-vis"), scale("airdrie-vis"), 0)).toBe(true);
   });
 });
