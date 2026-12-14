@@ -1,6 +1,6 @@
 name: Sentry poll
 
-# Every ~10 minutes: open a GitHub issue for each new production error in this
+# Every hour: open a GitHub issue for each new production error in this
 # repo's Sentry project (Sentry details in the body, `claude` and `bug` labels,
 # assigned to Pmacdon15) and start Claude on it through claude.yml. Sentry's
 # free plan can't open GitHub issues itself, so GitHub asks it instead. See
@@ -8,13 +8,13 @@ name: Sentry poll
 # unresolved whose GitHub issue is closed gets resolved (needs
 # SENTRY_WRITE_TOKEN; see src/lib/ci/sentry-cleanup.ts). Run it now from the Actions tab: "Run workflow".
 #
-# It also runs 3 minutes after each successful Production deploy: Vercel posts
+# It also runs 5 minutes after each successful Production deploy: Vercel posts
 # a deployment status to GitHub, so a new deploy's first errors don't wait for
 # the schedule. Preview deploys are skipped.
 
 on:
   schedule:
-    - cron: "3,13,23,33,43,53 * * * *"
+    - cron: "7 * * * *"
   deployment_status:
   workflow_dispatch:
 
@@ -37,7 +37,7 @@ jobs:
     steps:
       - name: Give the new deploy a few minutes to report errors
         if: github.event_name == 'deployment_status'
-        run: sleep 180
+        run: sleep 300
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

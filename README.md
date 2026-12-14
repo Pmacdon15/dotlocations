@@ -196,7 +196,7 @@ re-run on that fix commit.
 
 ## Error pipeline
 
-Production errors go to Sentry; every 10 minutes, and 3 minutes after each Production deploy,
+Production errors go to Sentry; every hour, and 5 minutes after each Production deploy,
 `.github/workflows/sentry-poll.yml` opens a GitHub
 issue for each new one (labels `claude` and `bug`) and starts Claude Code (`.github/workflows/claude.yml`),
 which opens a draft PR with the fix. Adding the `claude` label to any issue does the same. Setup and
