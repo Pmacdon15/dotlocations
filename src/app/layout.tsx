@@ -1,5 +1,4 @@
 import { Analytics } from "@vercel/analytics/next";
-import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
 import type { Metadata, Viewport } from "next";
 import { InstallBanner } from "@/components/install-app";
@@ -80,7 +79,7 @@ const siteJsonLd = serializeJsonLd(buildSiteJsonLd());
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-CA" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}>
+    <html lang="en-CA" className={`${GeistSans.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD built from our own constants with JSON.stringify */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteJsonLd }} />
