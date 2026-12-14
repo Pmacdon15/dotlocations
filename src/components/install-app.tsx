@@ -128,7 +128,13 @@ export function InstallBanner() {
   if (mode === "none") return null;
 
   return (
-    <div role="region" aria-label="Install app" className="border-b border-slate-700 bg-slate-800 text-slate-100">
+    // Pinned to the bottom of the viewport so it never pushes the page down when it
+    // appears after hydration (that push was the page's whole layout shift).
+    <div
+      role="region"
+      aria-label="Install app"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-700 bg-slate-800 pb-[env(safe-area-inset-bottom)] text-slate-100 shadow-lg"
+    >
       <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-2.5 text-sm">
         {/* eslint-disable @next/next/no-img-element -- tiny static icon; next/image adds nothing here */}
         {/* biome-ignore lint/performance/noImgElement: tiny static icon in a client banner; next/image adds nothing here */}
@@ -177,7 +183,6 @@ export function InstallAppLink() {
       type="button"
       onClick={() => {
         setDismissed(false);
-        window.scrollTo({ top: 0, behavior: "smooth" });
       }}
       className="hover:underline"
     >
