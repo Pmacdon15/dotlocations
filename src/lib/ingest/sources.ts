@@ -1,5 +1,5 @@
 /**
- * Ingestion sources polled by `pollSourcesForADay`. Adding a source is a new
+ * Ingestion sources polled by `pollSources`. Adding a source is a new
  * entry in `SOURCES`.
  *
  * All sources are read through the ScrapeCreators API (`SCRAPECREATORS_API_KEY`),
@@ -28,8 +28,9 @@ type SourceBase = {
   /** How many of the newest posts to read each poll. */
   postsPerPoll: number;
   /**
-   * Poll once every N hourly iterations (default 1 = every hour). Keeps credit
-   * usage proportional to each source's signal quality and priority.
+   * During the day, poll once every N hours (default 1 = every hour), on Alberta
+   * hours divisible by N. Keeps credit usage proportional to each source's
+   * signal quality and priority. Night polls include every enabled source.
    */
   everyPolls?: number;
   /**
@@ -527,11 +528,44 @@ export function isAcceptedScaleReport(
   );
 }
 
-/** True when `source` should be polled on the 0-based `pollIndex` hourly tick. */
-export function shouldPollSource(source: Source, pollIndex: number): boolean {
-  if (!source.enabled) return false;
+/**
+ * Polling follows Alberta time (whatever UTC offset the runtime's tzdata gives): hourly from 6 am to 6 pm, then
+ * every 4 hours overnight (10 pm and 2 am). The hourly cron in `vercel.json`
+ * fires every hour and skips the hours that aren't on this schedule.
+ */
+export const POLL_TIME_ZONE = "America/Edmonton";
+const DAY_FIRST_HOUR = 6;
+const DAY_LAST_HOUR = 18;
+const NIGHT_POLL_HOURS = [22, 2];
+
+/** The hour (0–23) in Alberta at `date`. */
+export function albertaHour(date: Date): number {
+  const hour = new Intl.DateTimeFormat("en-CA", { timeZone: POLL_TIME_ZONE, hour: "numeric", hourCycle: "h23" })
+    .formatToParts(date)
+    .find((p) => p.type === "hour")?.value;
+  return Number(hour) % 24;
+}
+
+/** True for daytime hours (6 am–6 pm, Alberta time), when polls are hourly. */
+export function isDaytimeHour(hour: number): boolean {
+  return hour >= DAY_FIRST_HOUR && hour <= DAY_LAST_HOUR;
+}
+
+/** True when a poll runs at this Alberta hour: every daytime hour, plus 10 pm and 2 am. */
+export function isPollHour(hour: number): boolean {
+  return isDaytimeHour(hour) || NIGHT_POLL_HOURS.includes(hour);
+}
+
+/**
+ * True when `source` should be polled at this Alberta hour. In the daytime each
+ * source keeps its `everyPolls` cadence (hourly, every 2 h, every 4 h); night
+ * polls are already 4 hours apart, so every enabled source is polled then.
+ */
+export function shouldPollSource(source: Source, hour: number): boolean {
+  if (!source.enabled || !isPollHour(hour)) return false;
+  if (!isDaytimeHour(hour)) return true;
   const interval = Math.max(1, Math.floor(source.everyPolls ?? 1));
-  return pollIndex % interval === 0;
+  return hour % interval === 0;
 }
 
 export type SourceLink = {

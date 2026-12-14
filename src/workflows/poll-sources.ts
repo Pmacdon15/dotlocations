@@ -1,4 +1,3 @@
-import { sleep } from "workflow";
 import type { Place } from "@/lib/ingest/geocode";
 import type { SocialPost } from "@/lib/ingest/scrapecreators";
 import {
@@ -11,43 +10,39 @@ import {
 } from "@/lib/ingest/sources";
 
 /**
- * Polls enabled sources on their configured hourly cadences, `polls` times.
- * The daily cron (works on any Vercel plan) starts a 24-poll run; the
- * post-deploy kick starts one that lasts until the next cron. Posts are
+ * Polls the enabled sources that are due at this Alberta `hour`, once. The
+ * hourly cron starts one run per scheduled hour (see `isPollHour`). Posts are
  * deduped by `(source_id, post_id)`, so an overlap between runs costs nothing
  * extra in AI calls.
  */
-export async function pollSourcesForADay(polls = 24) {
+export async function pollSources(hour: number) {
   "use workflow";
 
   const summary: Record<string, number> = {};
-  for (let i = 0; i < polls; i++) {
-    for (const source of SOURCES.filter((s) => shouldPollSource(s, i))) {
-      // A failing source or post (after its step retries) is logged and
-      // skipped, so it can't end the run. Unrecorded posts are tried again
-      // on the next poll.
-      let batch: FetchBatch = { candidates: [], baselined: 0, stale: 0, prefiltered: 0 };
-      try {
-        batch = await fetchUnseenPosts(source);
-      } catch (err) {
-        console.error(`[poll] ${source.id}: fetching posts failed`, err);
-        summary.fetch_failed = (summary.fetch_failed ?? 0) + 1;
-      }
-      if (batch.baselined) summary.baselined = (summary.baselined ?? 0) + batch.baselined;
-      if (batch.stale) summary.stale = (summary.stale ?? 0) + batch.stale;
-      if (batch.prefiltered) summary.prefiltered = (summary.prefiltered ?? 0) + batch.prefiltered;
+  for (const source of SOURCES.filter((s) => shouldPollSource(s, hour))) {
+    // A failing source or post (after its step retries) is logged and
+    // skipped, so it can't end the run. Unrecorded posts are tried again
+    // on the next poll.
+    let batch: FetchBatch = { candidates: [], baselined: 0, stale: 0, prefiltered: 0 };
+    try {
+      batch = await fetchUnseenPosts(source);
+    } catch (err) {
+      console.error(`[poll] ${source.id}: fetching posts failed`, err);
+      summary.fetch_failed = (summary.fetch_failed ?? 0) + 1;
+    }
+    if (batch.baselined) summary.baselined = (summary.baselined ?? 0) + batch.baselined;
+    if (batch.stale) summary.stale = (summary.stale ?? 0) + batch.stale;
+    if (batch.prefiltered) summary.prefiltered = (summary.prefiltered ?? 0) + batch.prefiltered;
 
-      for (const post of batch.candidates) {
-        try {
-          const outcome = await processPost(source, post);
-          summary[outcome] = (summary[outcome] ?? 0) + 1;
-        } catch (err) {
-          console.error(`[poll] ${source.id}: post ${post.id} failed`, err);
-          summary.failed = (summary.failed ?? 0) + 1;
-        }
+    for (const post of batch.candidates) {
+      try {
+        const outcome = await processPost(source, post);
+        summary[outcome] = (summary[outcome] ?? 0) + 1;
+      } catch (err) {
+        console.error(`[poll] ${source.id}: post ${post.id} failed`, err);
+        summary.failed = (summary.failed ?? 0) + 1;
       }
     }
-    if (i < polls - 1) await sleep("1h");
   }
   return summary;
 }
