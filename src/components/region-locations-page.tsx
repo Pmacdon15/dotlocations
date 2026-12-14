@@ -56,7 +56,7 @@ export function RegionLocationsPage({ slug }: { slug: RegionSlug }) {
       </p>
 
       <div className="mt-4">
-        <Suspense fallback={<ExplorerSkeleton view={{ lat: region.lat, lng: region.lng, zoom: region.zoom }} />}>
+        <Suspense fallback={<ExplorerSkeleton />}>
           <SightingsExplorer
             sightings={sightings}
             scaleReports={scaleReports}

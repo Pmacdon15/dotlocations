@@ -48,13 +48,12 @@ import {
 import { getScale, scaleTitle } from "@/lib/scales";
 import { HEAT_LEGEND_GRADIENT } from "./heatmap-overlay";
 import { LocationSearch, type VisibleSighting } from "./location-search";
-import { MapPreview } from "./map-preview";
 import { buildScaleViews, type ScaleView, sourceLinkText } from "./scale-details";
 import type { Draft, FocusSpot, Selection } from "./sightings-explorer";
 
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
-  loading: () => <MapPreview />,
+  loading: () => <div className="h-[60vh] min-h-80 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />,
 });
 
 export type InitialHistoryPayload = {
