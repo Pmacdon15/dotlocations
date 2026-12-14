@@ -1,6 +1,6 @@
 # Auto-fix pipeline: setup guide
 
-**What it does:** an error happens on dotlocations.patmac.ca → **Sentry** catches it →
+**What it does:** an error happens on www.abdotwatch.com → **Sentry** catches it →
 every 10 minutes a **GitHub Action** (`sentry-poll.yml`) asks Sentry for new
 errors and opens a **GitHub issue** for each (labels `claude` and `bug`,
 assigned to Pmacdon15, with the Sentry details) → it starts **Claude Code** →
@@ -74,7 +74,7 @@ Without `SENTRY_READ_TOKEN` the poller logs that it skipped; without
 Send a test error from production (it uses the same `CRON_SECRET` as the cron route):
 
 ```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://dotlocations.patmac.ca/api/pipeline-test
+curl -H "Authorization: Bearer $CRON_SECRET" https://www.abdotwatch.com/api/pipeline-test
 ```
 
 Each call opens a new Sentry issue "Error: Pipeline test: sent at …". Then:
