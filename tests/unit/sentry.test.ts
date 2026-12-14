@@ -66,11 +66,13 @@ describe("instrumentation", () => {
     expect(sentry.init.mock.calls[0]?.[0]).not.toHaveProperty("integrations");
   });
 
-  it("starts Sentry in the browser, sending events through the tunnel", async () => {
+  it("starts Sentry in the browser on demand, sending events through the tunnel", async () => {
     vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "");
     vi.stubEnv("NEXT_PUBLIC_VERCEL_ENV", "production");
     const client = await import("@/instrumentation-client");
-    expect(client.onRouterTransitionStart).toBe(sentry.captureRouterTransitionStart);
+    // Not started while the page loads; startSentry runs once it's idle.
+    expect(sentry.init).not.toHaveBeenCalled();
+    await client.startSentry();
     expect(sentry.init).toHaveBeenCalledWith(
       expect.objectContaining({
         enabled: false,
@@ -78,5 +80,7 @@ describe("instrumentation", () => {
         tunnel: { path: "/monitoring" },
       }),
     );
+    client.onRouterTransitionStart("/faq", "push");
+    expect(sentry.captureRouterTransitionStart).toHaveBeenCalledWith("/faq", "push");
   });
 });
