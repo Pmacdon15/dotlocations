@@ -9,12 +9,10 @@ import {
 } from "@/lib/ai-bot-rate-limit";
 import { AI_BOT_CRAWL_DELAY_SECONDS, AI_BOT_HOURLY_LIMIT, AI_BOT_USER_AGENTS, matchAiBot } from "@/lib/ai-bots";
 import { buildRegionMetadata, nearbyScalesForRegion, REGIONS } from "@/lib/regions";
-import { SCALES } from "@/lib/scales";
 import {
   buildBreadcrumbJsonLd,
   buildFaqJsonLd,
   buildHomeJsonLd,
-  buildScalesJsonLd,
   buildSiteJsonLd,
   serializeJsonLd,
 } from "@/lib/seo-jsonld";
@@ -224,12 +222,6 @@ describe("robots.txt, manifest, and JSON-LD SEO", () => {
     const home = buildHomeJsonLd();
     const dataset = (home["@graph"] as Array<Record<string, unknown>>).find((n) => n["@type"] === "Dataset");
     expect(dataset?.keywords).toEqual(SITE_KEYWORDS);
-
-    const scalesLd = buildScalesJsonLd();
-    expect(scalesLd["@type"]).toBe("ItemList");
-    expect(scalesLd.numberOfItems).toBe(SCALES.length);
-    expect(JSON.stringify(scalesLd)).toContain("Airdrie VIS");
-    expect(JSON.stringify(scalesLd)).toContain("GeoCoordinates");
   });
 
   it("defines regional landing pages with unique slugs, metadata, and nearby weigh scales", () => {

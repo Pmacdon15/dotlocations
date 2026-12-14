@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  async redirects() {
+    // The standalone scales directory was removed; the weigh scales list lives under the map.
+    return [{ source: "/scales", destination: "/", permanent: true }];
+  },
   async headers() {
     return [
       {
