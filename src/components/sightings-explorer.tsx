@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { use, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, use, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { type ActionResult, confirmStillThere, reportNotThere, reportScaleStatus, reportSighting } from "@/app/actions";
 import { adjustScaleLocation, adjustSightingLocation } from "@/app/move-actions";
 import type { Sighting } from "@/dal/sightings";
@@ -22,6 +22,7 @@ import {
 import type { ScaleReportSummary } from "@/lib/scale-status";
 import { scaleTitle } from "@/lib/scales";
 import { LocationSearch, type VisibleSighting } from "./location-search";
+import { MapPreview, type MapPreviewView } from "./map-preview";
 import { MonitoredSources } from "./monitored-sources";
 import { type AlertPresetRequest, PushAlertsControl } from "./push-alerts-dialog";
 import { buildScaleViews, type ScaleView } from "./scale-details";
@@ -30,9 +31,16 @@ import type { AlertZone } from "./sightings-map";
 import { useNow } from "./use-now";
 import { useShowAlertArea } from "./use-show-alert-area";
 
+/** The view the map opens at, so its still preview shows the same spot while the map's code loads. */
+const PreviewViewContext = createContext<MapPreviewView | undefined>(undefined);
+
+function LoadingMapPreview() {
+  return <MapPreview view={use(PreviewViewContext)} />;
+}
+
 const SightingsMap = dynamic(() => import("./sightings-map"), {
   ssr: false,
-  loading: () => <div className="h-[60vh] min-h-80 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />,
+  loading: LoadingMapPreview,
 });
 
 const subscribeNoop = () => () => {};
@@ -75,6 +83,10 @@ export function SightingsExplorer({
   const [selected, setSelected] = useState<Selection | null>(null);
   const [focusSpot, setFocusSpot] = useState<FocusSpot | null>(() =>
     initialFocus ? { ...initialFocus, key: 1 } : null,
+  );
+  const previewView = useMemo<MapPreviewView | undefined>(
+    () => (initialFocus ? { lat: initialFocus.lat, lng: initialFocus.lng, zoom: initialFocus.zoom } : undefined),
+    [initialFocus],
   );
   const [alertZone, setAlertZone] = useState<AlertZone | null>(null);
   const [showAlertArea, toggleAlertArea] = useShowAlertArea();
@@ -306,45 +318,47 @@ export function SightingsExplorer({
       ) : null}
 
       <div ref={mapRef} className="scroll-mt-4">
-        <SightingsMap
-          sightings={visible}
-          scales={scales}
-          now={now}
-          draft={draft}
-          focusKey={focusKey}
-          selected={effectiveSelected}
-          focusSpot={focusSpot}
-          nearbyRadiusKm={nearbyRadiusKm}
-          alertZone={alertZone}
-          showAlertArea={showAlertArea}
-          onToggleAlertArea={toggleAlertArea}
-          locatingUser={locatingFocus}
-          onLocateMe={locateMe}
-          onClearFocus={clearFocus}
-          onPick={(spot) => {
-            setResult(null);
-            if (isInAlberta(spot.lat, spot.lng)) {
-              setDraft(spot);
-              setHint(
-                moving
-                  ? "Drag the pin to fine-tune the spot (or tap it to cancel), then save below."
-                  : "Drag the blue pin to fine-tune the spot (or tap it to remove it), then send your report below.",
-              );
-            } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
-          }}
-          onClearDraft={cancelDraft}
-          moving={moving}
-          onConfirm={(id) => run(() => confirmStillThere(id))}
-          onNotThere={(id) => run(() => reportNotThere(id))}
-          onScaleReport={(scaleId, status) => run(() => reportScaleStatus({ scaleId, status }))}
-          onAdjust={(id) => {
-            const s = visible.find((v) => v.id === id);
-            if (s) return startAdjust(s);
-            const scale = scales.find((v) => v.id === id);
-            if (scale) startAdjustScale(scale);
-          }}
-          pending={pending}
-        />
+        <PreviewViewContext value={previewView}>
+          <SightingsMap
+            sightings={visible}
+            scales={scales}
+            now={now}
+            draft={draft}
+            focusKey={focusKey}
+            selected={effectiveSelected}
+            focusSpot={focusSpot}
+            nearbyRadiusKm={nearbyRadiusKm}
+            alertZone={alertZone}
+            showAlertArea={showAlertArea}
+            onToggleAlertArea={toggleAlertArea}
+            locatingUser={locatingFocus}
+            onLocateMe={locateMe}
+            onClearFocus={clearFocus}
+            onPick={(spot) => {
+              setResult(null);
+              if (isInAlberta(spot.lat, spot.lng)) {
+                setDraft(spot);
+                setHint(
+                  moving
+                    ? "Drag the pin to fine-tune the spot (or tap it to cancel), then save below."
+                    : "Drag the blue pin to fine-tune the spot (or tap it to remove it), then send your report below.",
+                );
+              } else setResult({ ok: false, error: "Pick a spot inside Alberta." });
+            }}
+            onClearDraft={cancelDraft}
+            moving={moving}
+            onConfirm={(id) => run(() => confirmStillThere(id))}
+            onNotThere={(id) => run(() => reportNotThere(id))}
+            onScaleReport={(scaleId, status) => run(() => reportScaleStatus({ scaleId, status }))}
+            onAdjust={(id) => {
+              const s = visible.find((v) => v.id === id);
+              if (s) return startAdjust(s);
+              const scale = scales.find((v) => v.id === id);
+              if (scale) startAdjustScale(scale);
+            }}
+            pending={pending}
+          />
+        </PreviewViewContext>
       </div>
 
       {focusSpot && nearby ? (
