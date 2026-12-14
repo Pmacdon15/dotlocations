@@ -158,6 +158,13 @@ async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>)
     clientHash: hash,
   });
   if (outcome.status === "repeat") return { ok: true, message: `You've already said that. Thanks!` };
+  if (outcome.status === "too_far") {
+    const other = getScale(outcome.otherScaleId);
+    return {
+      ok: false,
+      error: `You reported ${other ? `the ${scaleTitle(other)}` : "another scale"} too recently to have driven here since, so this one wasn't counted. Report a scale when you're at it.`,
+    };
+  }
 
   if (status === "open") {
     after(async () => {

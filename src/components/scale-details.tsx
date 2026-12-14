@@ -122,6 +122,8 @@ export function ScaleStatusLine({
             </>
           ) : platform ? (
             ` via ${platform}`
+          ) : latest.source === "manual" ? (
+            " by a visitor on this site"
           ) : null}
         </>
       ) : scale.usual ? (

@@ -12,6 +12,8 @@
  * (checked 2026-12-11). Re-check against the source page now and then; ids are
  * stored in scale_reports, so never rename one, only add or retire.
  */
+import { distanceMeters } from "@/lib/geo";
+
 export const SCALES_SOURCE_URL = "https://www.alberta.ca/commercial-vehicle-inspection-stations-offices";
 export const SCALES_VERIFIED_ON = "2026-12-11";
 
@@ -102,4 +104,26 @@ export function scaleTitle(scale: Scale): string {
 /** Every name a post might use for a scale: the place and its aliases. */
 export function scaleSearchNames(scale: Scale): string[] {
   return [scale.place, ...(scale.aliases ?? [])];
+}
+
+/** Faster than this between two scales and it can't have been one person who was at both. */
+export const MAX_DRIVING_KMH = 130;
+/** A report this long after the last one can be from anywhere: no Alberta drive between scales takes longer. */
+export const SCALE_SWITCH_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Whether one person could have been at `from` and then at `to`, `elapsedMs`
+ * apart, driving at MAX_DRIVING_KMH in a straight line. Reporting the same
+ * scale again is always possible.
+ */
+export function couldReachScale(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+  elapsedMs: number,
+): boolean {
+  if (elapsedMs >= SCALE_SWITCH_WINDOW_MS) return true;
+  const meters = distanceMeters(from, to);
+  if (meters === 0) return true;
+  const maxMeters = (MAX_DRIVING_KMH * 1000 * Math.max(0, elapsedMs)) / (60 * 60 * 1000);
+  return meters <= maxMeters;
 }
