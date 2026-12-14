@@ -1,0 +1,85 @@
+import { ALBERTA_CENTER } from "@/lib/geo";
+
+const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
+const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "";
+
+/** Same box as the live map (MAP_CLASS in sightings-map.tsx), so nothing moves when it takes over. */
+const BOX_CLASS = "h-[60vh] min-h-80 w-full overflow-hidden rounded-lg bg-slate-200 dark:bg-slate-800";
+
+/** Largest size the Static Maps API serves; requested at scale=2 for sharp phones. */
+const SIZE = 640;
+
+/** The live map's default view (see sightings-map.tsx). */
+export const DEFAULT_PREVIEW_VIEW = { lat: ALBERTA_CENTER[0], lng: ALBERTA_CENTER[1], zoom: 6 };
+
+export type MapPreviewView = { lat: number; lng: number; zoom: number };
+
+/**
+ * Google's night style, close to the live map's dark color scheme. The Static
+ * Maps API can't combine `style` with `map_id`, so the dark image never uses the map ID.
+ */
+const DARK_STYLES = [
+  "element:geometry|color:0x242f3e",
+  "element:labels.text.stroke|color:0x242f3e",
+  "element:labels.text.fill|color:0x746855",
+  "feature:administrative.locality|element:labels.text.fill|color:0xd59563",
+  "feature:poi|visibility:off",
+  "feature:road|element:geometry|color:0x38414e",
+  "feature:road|element:geometry.stroke|color:0x212a37",
+  "feature:road|element:labels.text.fill|color:0x9ca5b3",
+  "feature:road.highway|element:geometry|color:0x746855",
+  "feature:road.highway|element:geometry.stroke|color:0x1f2835",
+  "feature:road.highway|element:labels.text.fill|color:0xf3d19c",
+  "feature:transit|visibility:off",
+  "feature:water|element:geometry|color:0x17263c",
+  "feature:water|element:labels.text.fill|color:0x515c6d",
+];
+
+export function staticMapUrl(view: MapPreviewView, scheme: "light" | "dark", key = API_KEY, mapId = MAP_ID): string {
+  const params = new URLSearchParams({
+    center: `${view.lat},${view.lng}`,
+    zoom: String(view.zoom),
+    size: `${SIZE}x${SIZE}`,
+    scale: "2",
+    key,
+  });
+  if (scheme === "dark") {
+    for (const style of DARK_STYLES) params.append("style", style);
+  } else if (mapId && mapId !== "DEMO_MAP_ID") {
+    params.set("map_id", mapId);
+  }
+  return `https://maps.googleapis.com/maps/api/staticmap?${params}`;
+}
+
+/**
+ * A still Google map of the live map's starting view, shown in the map's box
+ * until the interactive map has loaded. It's in the server-rendered HTML, so
+ * on phones it paints long before the Maps JavaScript runs, and it becomes
+ * the page's largest paint (LCP) instead of the live map's first tile.
+ *
+ * At phone widths the 640 px image is drawn at its natural size, centered, so
+ * it lines up with the live map at the same zoom; wider boxes stretch it to cover.
+ */
+export function MapPreview({ view = DEFAULT_PREVIEW_VIEW }: { view?: MapPreviewView }) {
+  if (!API_KEY) return <div className={`${BOX_CLASS} animate-pulse`} />;
+
+  const light = staticMapUrl(view, "light");
+  const dark = staticMapUrl(view, "dark");
+
+  return (
+    <div className={BOX_CLASS}>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcSet={`${dark} 2x`} />
+        <img
+          src={light}
+          srcSet={`${light} 2x`}
+          alt=""
+          width={SIZE}
+          height={SIZE}
+          fetchPriority="high"
+          className="h-full w-full object-none sm:object-cover"
+        />
+      </picture>
+    </div>
+  );
+}
