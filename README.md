@@ -1,6 +1,6 @@
 # AB DOT Watch (Alberta DOT Locations)
 
-Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
+Live map of DOT / CVSE check locations across Alberta — https://www.abdotwatch.com
 
 - **Anyone can report** — no accounts or sign-ins. Reports are anonymous. "Report a sighting near me" drops a
   draggable pin at your location; location sharing is optional — you can always tap the map instead.
@@ -16,7 +16,7 @@ Live map of DOT / CVSE check locations across Alberta — https://abdotwatch.com
   parses new ones with Claude Haiku 5.5 on the Claude API, places them inside Alberta (via Claude Opus
   with OpenStreetMap Nominatim & Overpass fallback) and merges them into the same pins.
 
-- **SEO & AI crawler rate limiting**: canonical domain `https://abdotwatch.com`, XML sitemap (`/sitemap.xml`), wide-open `robots.txt` (`/robots.txt`), Open Graph / Twitter cards, Web App Manifest, and Schema.org JSON-LD. Known AI bots are allowed to crawl everything but rate-limited to **10 pulls per hour** (advised in `robots.txt` via `Crawl-delay: 360` + `Request-Rate: 10/1h` and enforced in `src/proxy.ts` with HTTP 429).
+- **SEO & AI crawler rate limiting**: canonical domain `https://www.abdotwatch.com` (the apex redirects to `www`), XML sitemap (`/sitemap.xml`), wide-open `robots.txt` (`/robots.txt`), Open Graph / Twitter cards, Web App Manifest, and Schema.org JSON-LD. Known AI bots are allowed to crawl everything but rate-limited to **10 pulls per hour** (advised in `robots.txt` via `Crawl-delay: 360` + `Request-Rate: 10/1h` and enforced in `src/proxy.ts` with HTTP 429).
 
 ## Stack
 

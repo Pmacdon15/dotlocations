@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
-export const SITE_URL = "https://abdotwatch.com";
+// Canonical origin. It must match the primary domain in Vercel: the apex
+// (abdotwatch.com) 308-redirects to www, so canonicals, the sitemap and
+// robots.txt must use www, or Google reports "Page with redirect" and won't index.
+export const SITE_URL = "https://www.abdotwatch.com";
 export const SITE_DOMAIN = "abdotwatch.com";
 export const SITE_NAME = "AB DOT Watch";
 export const SITE_ALTERNATE_NAMES = ["Alberta DOT Locations", "Alberta DOT Watch", "Alberta CVSE Locations"] as const;
