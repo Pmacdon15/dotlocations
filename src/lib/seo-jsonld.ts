@@ -1,4 +1,3 @@
-import { SCALE_KIND_LABELS, SCALES, scaleTitle } from "@/lib/scales";
 import { SITE_ALTERNATE_NAMES, SITE_DESCRIPTION, SITE_FAQS, SITE_KEYWORDS, SITE_NAME, SITE_URL } from "@/lib/site";
 
 export type JsonLdObject = Record<string, unknown>;
@@ -121,41 +120,6 @@ export function buildFaqJsonLd(): JsonLdObject {
       acceptedAnswer: {
         "@type": "Answer",
         text: item.answer,
-      },
-    })),
-  };
-}
-
-export function buildScalesJsonLd(): JsonLdObject {
-  return {
-    "@context": "https://schema.org",
-    "@type": "ItemList",
-    "@id": `${SITE_URL}/scales#scales`,
-    name: "Alberta Weigh Scales and Commercial Vehicle Inspection Stations",
-    description:
-      "Directory of Alberta's fixed staffed vehicle inspection stations (VIS) and unstaffed mobile inspection stations (MIS) with highway locations and live status links.",
-    url: `${SITE_URL}/scales`,
-    numberOfItems: SCALES.length,
-    itemListElement: SCALES.map((scale, index) => ({
-      "@type": "ListItem",
-      position: index + 1,
-      item: {
-        "@type": "Place",
-        name: scale.name,
-        alternateName: scaleTitle(scale),
-        description: `${SCALE_KIND_LABELS[scale.kind]}${scale.road ? ` on ${scale.road}` : ""} near ${scale.place}, Alberta.`,
-        url: `${SITE_URL}/?scale=${scale.id}`,
-        geo: {
-          "@type": "GeoCoordinates",
-          latitude: scale.lat,
-          longitude: scale.lng,
-        },
-        address: {
-          "@type": "PostalAddress",
-          addressLocality: scale.place,
-          addressRegion: "AB",
-          addressCountry: "CA",
-        },
       },
     })),
   };

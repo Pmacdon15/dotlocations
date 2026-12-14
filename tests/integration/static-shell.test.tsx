@@ -57,7 +57,7 @@ afterEach(() => {
 describe("static shell", () => {
   it("finds the app's pages", () => {
     const routes = pages.map((p) => p.route);
-    for (const route of ["/", "/history", "/scales", "/locations/calgary", "/faq", "/privacy", "/terms"]) {
+    for (const route of ["/", "/history", "/locations/calgary", "/faq", "/privacy", "/terms"]) {
       expect(routes).toContain(route);
     }
   });
@@ -87,7 +87,7 @@ describe("static shell", () => {
     expect(text).not.toContain("About AB DOT Watch & FAQ");
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('href="/history"');
-    expect(html).toContain('href="/scales"');
+    expect(html).not.toContain('href="/scales"');
     expect(html).toContain('href="/locations/calgary"');
   });
 
@@ -102,21 +102,12 @@ describe("static shell", () => {
     expect(html).toContain('href="/history"');
   });
 
-  it("links to the History, Scales, and FAQ pages from the site header", async () => {
+  it("links to the History and FAQ pages from the site header", async () => {
     const html = await renderShell(<SiteHeader />);
     expect(html).toContain('href="/"');
     expect(html).toContain('href="/history"');
-    expect(html).toContain('href="/scales"');
+    expect(html).not.toContain('href="/scales"');
     expect(html).toContain('href="/faq"');
-  });
-
-  it("renders the Scales directory page in its static shell", async () => {
-    const html = await shellOf(path.join(APP_DIR, "scales/page.tsx"));
-    const text = textOf(html);
-    expect(text).toContain("Alberta Weigh Scales & Inspection Stations");
-    expect(text).toContain("Airdrie VIS");
-    expect(text).toContain("Balzac");
-    expect(html).toContain('href="/?scale=airdrie-vis"');
   });
 
   it("renders regional DOT location pages with heading, skeleton, and nearby scales", async () => {

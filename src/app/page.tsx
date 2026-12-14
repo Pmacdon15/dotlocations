@@ -81,10 +81,7 @@ export default function HomePage() {
         </h2>
         <p className="mt-2 leading-6">
           AB DOT Watch tracks live Alberta DOT locations, Sheriff Highway Patrol Commercial Vehicle Enforcement (CVSE)
-          roadside checks, portable scales, and open/closed status across all{" "}
-          <Link href="/scales" className="font-medium text-slate-900 underline dark:text-slate-100">
-            {SCALES.length} fixed Alberta weigh scales
-          </Link>{" "}
+          roadside checks, portable scales, and open/closed status across all {SCALES.length} fixed Alberta weigh scales{" "}
           (VIS &amp; MIS). Coverage spans Highway 2 (QE2), Highway 1 (Trans-Canada), Highway 16 (Yellowhead), Highway
           43, and Highway 63. View{" "}
           <Link href="/history" className="font-medium text-slate-900 underline dark:text-slate-100">

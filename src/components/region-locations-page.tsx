@@ -80,8 +80,8 @@ export function RegionLocationsPage({ slug }: { slug: RegionSlug }) {
             <h2 id="nearby-scales-heading" className="text-base font-semibold text-slate-900 dark:text-slate-100">
               Weigh scales &amp; inspection stations near {region.name}
             </h2>
-            <Link href="/scales" className="text-xs font-medium text-blue-700 hover:underline dark:text-sky-400">
-              View all Alberta weigh scales
+            <Link href="/" className="text-xs font-medium text-blue-700 hover:underline dark:text-sky-400">
+              See all Alberta weigh scales on the live map
             </Link>
           </div>
           <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

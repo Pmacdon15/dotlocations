@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { cacheLife } from "next/cache";
 import { REGIONS, regionPath } from "@/lib/regions";
-import { SCALES_VERIFIED_ON } from "@/lib/scales";
 import { SITE_URL } from "@/lib/site";
 
 const LEGAL_LAST_UPDATED = "2026-12-09";
@@ -19,12 +18,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "hourly",
       priority: 1,
       images: [`${SITE_URL}/opengraph-image`],
-    },
-    {
-      url: `${SITE_URL}/scales`,
-      lastModified: SCALES_VERIFIED_ON,
-      changeFrequency: "weekly",
-      priority: 0.9,
     },
     {
       url: `${SITE_URL}/history`,
