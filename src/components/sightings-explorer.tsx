@@ -320,6 +320,7 @@ export function SightingsExplorer({
       <div ref={mapRef} className="scroll-mt-4">
         <PreviewViewContext value={previewView}>
           <SightingsMap
+            previewView={previewView}
             sightings={visible}
             scales={scales}
             now={now}

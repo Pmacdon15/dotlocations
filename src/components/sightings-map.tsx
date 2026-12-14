@@ -27,6 +27,7 @@ import { notThereText, type SightingState, timeAgo } from "@/lib/lifecycle";
 import type { ScaleStatus } from "@/lib/scale-status";
 import { SCALE_KIND_LABELS, SCALES_SOURCE_URL, scaleTitle } from "@/lib/scales";
 import { HeatmapOverlay } from "./heatmap-overlay";
+import { MapPreview, type MapPreviewView } from "./map-preview";
 import {
   isOpenAndStaffed,
   SCALE_STATUS_STYLES,
@@ -77,6 +78,8 @@ type Props = {
   onAdjust?: (id: string) => void;
   onScaleReport?: (id: string, status: ScaleStatus) => void;
   pending?: boolean;
+  /** The view the still preview shows until the map has drawn (defaults to all of Alberta). */
+  previewView?: MapPreviewView;
 };
 
 const MAP_CLASS = "z-0 h-[60vh] min-h-80 w-full overflow-hidden rounded-lg";
@@ -366,8 +369,11 @@ export default function SightingsMap({
   onAdjust,
   onScaleReport,
   pending = false,
+  previewView,
 }: Props) {
   const isHistory = mode === "history";
+  // The still preview covers the map until its first tiles have drawn.
+  const [tilesLoaded, setTilesLoaded] = useState(false);
   const dark = usePrefersDark();
   // Google fires dragstart/dragend even for a plain tap on a draggable marker, so only a
   // drag that actually moved the pin counts as a drag; a tap still removes the pin.
@@ -413,370 +419,376 @@ export default function SightingsMap({
 
   return (
     <APIProvider apiKey={API_KEY}>
-      <GoogleMap
-        className={MAP_CLASS}
-        mapId={MAP_ID}
-        internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
-        defaultCenter={{ lat: ALBERTA_CENTER[0], lng: ALBERTA_CENTER[1] }}
-        defaultZoom={6}
-        gestureHandling="greedy"
-        clickableIcons={false}
-        streetViewControl={false}
-        mapTypeControl={false}
-        rotateControl={false}
-        colorScheme={dark ? ColorScheme.DARK : ColorScheme.LIGHT}
-        restriction={{
-          latLngBounds: {
-            south: ALBERTA_BOUNDS.south - 2,
-            north: ALBERTA_BOUNDS.north + 2,
-            west: ALBERTA_BOUNDS.west - 4,
-            east: ALBERTA_BOUNDS.east + 4,
-          },
-        }}
-        onClick={(e) => {
-          const ll = e.detail.latLng;
-          if (!ll) return;
-          setOpenId(null);
-          setFocusPopupOpen(false);
-          if (!isHistory && onPick) onPick({ lat: ll.lat, lng: ll.lng });
-        }}
-      >
-        <AlbertaOutline dark={dark} />
-        {heatPoints ? <HeatmapOverlay points={heatPoints} /> : null}
-        {!isHistory && alertZone && showAlertArea && !nearbyCircleShown ? (
-          <AlertRadiusCircle zone={alertZone} dark={dark} />
-        ) : null}
-        {!isHistory ? <TrafficLayer /> : null}
-        {scales.length > 0 || (!isHistory && alertZone && onToggleAlertArea) ? (
-          <MapControl position={ControlPosition.TOP_LEFT}>
-            <div className="flex flex-wrap">
-              {scales.length ? (
-                <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
-              ) : null}
-              {!isHistory && alertZone && onToggleAlertArea ? (
-                <LayerToggle label="Alert area" on={showAlertArea} onToggle={onToggleAlertArea} />
-              ) : null}
-            </div>
-          </MapControl>
-        ) : null}
-        <NorthArrowControl />
-        <LocateMeControl locating={locatingUser} onClick={onLocateMe} />
-        <FlyToDraft draft={draft} focusKey={focusKey} />
-        <FlyToSelected target={flyTarget} />
-        <FlyToFocus focusSpot={focusSpot} />
-        {focusSpot && nearbyRadiusKm ? (
-          <NearbyRadius focusSpot={focusSpot} radiusKm={nearbyRadiusKm} dark={dark} />
-        ) : null}
+      <div className="relative">
+        {tilesLoaded ? null : <MapPreview view={previewView} overlay />}
+        <GoogleMap
+          className={MAP_CLASS}
+          onTilesLoaded={() => setTilesLoaded(true)}
+          mapId={MAP_ID}
+          internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
+          defaultCenter={{ lat: ALBERTA_CENTER[0], lng: ALBERTA_CENTER[1] }}
+          defaultZoom={6}
+          gestureHandling="greedy"
+          clickableIcons={false}
+          streetViewControl={false}
+          mapTypeControl={false}
+          rotateControl={false}
+          colorScheme={dark ? ColorScheme.DARK : ColorScheme.LIGHT}
+          restriction={{
+            latLngBounds: {
+              south: ALBERTA_BOUNDS.south - 2,
+              north: ALBERTA_BOUNDS.north + 2,
+              west: ALBERTA_BOUNDS.west - 4,
+              east: ALBERTA_BOUNDS.east + 4,
+            },
+          }}
+          onClick={(e) => {
+            const ll = e.detail.latLng;
+            if (!ll) return;
+            setOpenId(null);
+            setFocusPopupOpen(false);
+            if (!isHistory && onPick) onPick({ lat: ll.lat, lng: ll.lng });
+          }}
+        >
+          <AlbertaOutline dark={dark} />
+          {heatPoints ? <HeatmapOverlay points={heatPoints} /> : null}
+          {!isHistory && alertZone && showAlertArea && !nearbyCircleShown ? (
+            <AlertRadiusCircle zone={alertZone} dark={dark} />
+          ) : null}
+          {!isHistory ? <TrafficLayer /> : null}
+          {scales.length > 0 || (!isHistory && alertZone && onToggleAlertArea) ? (
+            <MapControl position={ControlPosition.TOP_LEFT}>
+              <div className="flex flex-wrap">
+                {scales.length ? (
+                  <LayerToggle label="Scales" on={showScales} onToggle={() => setShowScales((v) => !v)} />
+                ) : null}
+                {!isHistory && alertZone && onToggleAlertArea ? (
+                  <LayerToggle label="Alert area" on={showAlertArea} onToggle={onToggleAlertArea} />
+                ) : null}
+              </div>
+            </MapControl>
+          ) : null}
+          <NorthArrowControl />
+          <LocateMeControl locating={locatingUser} onClick={onLocateMe} />
+          <FlyToDraft draft={draft} focusKey={focusKey} />
+          <FlyToSelected target={flyTarget} />
+          <FlyToFocus focusSpot={focusSpot} />
+          {focusSpot && nearbyRadiusKm ? (
+            <NearbyRadius focusSpot={focusSpot} radiusKm={nearbyRadiusKm} dark={dark} />
+          ) : null}
 
-        {sightings.map((s) => {
-          const active = s.state === "active";
-          // While its pin is being moved, the old spot stays faintly visible for reference.
-          const beingMoved = moving?.id === s.id;
-          return (
-            <AdvancedMarker
-              key={s.id}
-              position={{ lat: s.lat, lng: s.lng }}
-              zIndex={active ? 2 : 1}
-              title={s.label || s.road || "Reported location"}
-              anchorLeft="-50%"
-              anchorTop="-50%"
-              onClick={() => {
-                setFocusPopupOpen(false);
-                setOpenId(s.id);
-              }}
-            >
-              <span
-                className={`block rounded-full border-2 ${beingMoved ? "opacity-40" : ""} ${
-                  active
-                    ? "h-5 w-5 border-red-800 bg-red-600/85"
-                    : "h-4.5 w-4.5 border-dashed border-slate-900 bg-slate-600/90 shadow-md ring-2 ring-white/90 dark:border-slate-100 dark:bg-slate-400/90 dark:ring-slate-950/90"
-                }`}
-              />
-            </AdvancedMarker>
-          );
-        })}
-
-        {showScales
-          ? scales.map((sc) => (
+          {sightings.map((s) => {
+            const active = s.state === "active";
+            // While its pin is being moved, the old spot stays faintly visible for reference.
+            const beingMoved = moving?.id === s.id;
+            return (
               <AdvancedMarker
-                className={moving?.id === sc.id ? "opacity-40" : undefined}
-                key={sc.id}
-                position={{ lat: sc.lat, lng: sc.lng }}
-                zIndex={sc.status === "open" ? 4 : 3}
-                title={`${scaleTitle(sc)}: ${SCALE_STATUS_STYLES[sc.status].label}`}
+                key={s.id}
+                position={{ lat: s.lat, lng: s.lng }}
+                zIndex={active ? 2 : 1}
+                title={s.label || s.road || "Reported location"}
                 anchorLeft="-50%"
                 anchorTop="-50%"
                 onClick={() => {
                   setFocusPopupOpen(false);
-                  setOpenId(sc.id);
+                  setOpenId(s.id);
                 }}
               >
                 <span
-                  className={`flex h-7 w-7 items-center justify-center rounded-md border-2 shadow-md ${
-                    isOpenAndStaffed(sc)
-                      ? "border-red-600 bg-emerald-500 text-white ring-2 ring-red-600"
-                      : sc.status === "open"
-                        ? "border-emerald-900 bg-emerald-500 text-white"
-                        : sc.status === "closed"
-                          ? "border-slate-950 bg-slate-700 text-white"
-                          : "border-slate-600 bg-white text-slate-700"
+                  className={`block rounded-full border-2 ${beingMoved ? "opacity-40" : ""} ${
+                    active
+                      ? "h-5 w-5 border-red-800 bg-red-600/85"
+                      : "h-4.5 w-4.5 border-dashed border-slate-900 bg-slate-600/90 shadow-md ring-2 ring-white/90 dark:border-slate-100 dark:bg-slate-400/90 dark:ring-slate-950/90"
                   }`}
-                >
-                  <ScaleIcon className="h-5 w-5" />
-                </span>
+                />
               </AdvancedMarker>
-            ))
-          : null}
+            );
+          })}
 
-        {openScale ? (
-          <InfoWindow
-            position={{ lat: openScale.lat, lng: openScale.lng }}
-            pixelOffset={[0, -16]}
-            onCloseClick={() => setOpenId(null)}
-            headerContent={<p className="font-semibold text-slate-900">{scaleTitle(openScale)}</p>}
-          >
-            <div className="space-y-1.5 text-sm text-slate-900">
-              <p className="text-xs text-slate-600">
-                {SCALE_KIND_LABELS[openScale.kind]} · {openScale.name}
-              </p>
-              <p>
-                <ScaleStatusLine scale={openScale} now={now} historical={isHistory} />
-              </p>
-              <ScaleUsualHours scale={openScale} now={now} />
-              {onScaleReport ? (
-                <p className="flex flex-wrap gap-3 pt-1">
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => onScaleReport(openScale.id, "open")}
-                    className="underline disabled:opacity-50"
+          {showScales
+            ? scales.map((sc) => (
+                <AdvancedMarker
+                  className={moving?.id === sc.id ? "opacity-40" : undefined}
+                  key={sc.id}
+                  position={{ lat: sc.lat, lng: sc.lng }}
+                  zIndex={sc.status === "open" ? 4 : 3}
+                  title={`${scaleTitle(sc)}: ${SCALE_STATUS_STYLES[sc.status].label}`}
+                  anchorLeft="-50%"
+                  anchorTop="-50%"
+                  onClick={() => {
+                    setFocusPopupOpen(false);
+                    setOpenId(sc.id);
+                  }}
+                >
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-md border-2 shadow-md ${
+                      isOpenAndStaffed(sc)
+                        ? "border-red-600 bg-emerald-500 text-white ring-2 ring-red-600"
+                        : sc.status === "open"
+                          ? "border-emerald-900 bg-emerald-500 text-white"
+                          : sc.status === "closed"
+                            ? "border-slate-950 bg-slate-700 text-white"
+                            : "border-slate-600 bg-white text-slate-700"
+                    }`}
                   >
-                    It&apos;s open
-                  </button>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => onScaleReport(openScale.id, "closed")}
-                    className="underline disabled:opacity-50"
-                  >
-                    It&apos;s closed
-                  </button>
+                    <ScaleIcon className="h-5 w-5" />
+                  </span>
+                </AdvancedMarker>
+              ))
+            : null}
+
+          {openScale ? (
+            <InfoWindow
+              position={{ lat: openScale.lat, lng: openScale.lng }}
+              pixelOffset={[0, -16]}
+              onCloseClick={() => setOpenId(null)}
+              headerContent={<p className="font-semibold text-slate-900">{scaleTitle(openScale)}</p>}
+            >
+              <div className="space-y-1.5 text-sm text-slate-900">
+                <p className="text-xs text-slate-600">
+                  {SCALE_KIND_LABELS[openScale.kind]} · {openScale.name}
                 </p>
-              ) : null}
-              <p className="flex flex-wrap gap-3">
-                <a
-                  className="text-blue-700 underline"
-                  href={googleMapsUrl(openScale.lat, openScale.lng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open in Google Maps
-                </a>
-                <a
-                  className="text-blue-700 underline"
-                  href={SCALES_SOURCE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Official station list
-                </a>
-              </p>
-              {onAdjust ? (
                 <p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenId(null);
-                      onAdjust(openScale.id);
-                    }}
-                    className="text-xs text-slate-600 underline"
-                  >
-                    Wrong spot? Adjust location
-                  </button>
-                  {openScale.adjusted ? <span className="text-xs text-slate-500"> · adjusted by visitors</span> : null}
+                  <ScaleStatusLine scale={openScale} now={now} historical={isHistory} />
                 </p>
-              ) : null}
-            </div>
-          </InfoWindow>
-        ) : null}
-
-        {open ? (
-          <InfoWindow
-            position={{ lat: open.lat, lng: open.lng }}
-            pixelOffset={[0, -10]}
-            onCloseClick={() => setOpenId(null)}
-            headerContent={
-              <p className="font-semibold text-slate-900">
-                {open.label || open.road || "Reported location"}
-                {open.direction ? ` · ${open.direction}` : ""}
-              </p>
-            }
-          >
-            <div className="space-y-1 text-sm text-slate-900">
-              <p>
-                {open.state === "active" ? "Confirmed " : "Unconfirmed — last seen "}
-                {isHistory
-                  ? `${timeBeforeSnapshot(open.lastConfirmedAt, now)} (${formatAlbertaTime(new Date(open.lastConfirmedAt).getTime())})`
-                  : timeAgo(open.lastConfirmedAt, now)}
-              </p>
-              <p>
-                {open.confirmationCount} report{open.confirmationCount === 1 ? "" : "s"}
-                {open.lowConfidence ? " · location approximate" : ""}
-                {open.notThereVotes ? ` · ${notThereText(open.notThereVotes)}` : ""}
-              </p>
-              <p className="flex flex-wrap gap-3 pt-1">
-                <a
-                  className="text-blue-700 underline"
-                  href={googleMapsUrl(open.lat, open.lng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open in Google Maps
-                </a>
-                {open.sourceLink ? (
+                <ScaleUsualHours scale={openScale} now={now} />
+                {onScaleReport ? (
+                  <p className="flex flex-wrap gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => onScaleReport(openScale.id, "open")}
+                      className="underline disabled:opacity-50"
+                    >
+                      It&apos;s open
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => onScaleReport(openScale.id, "closed")}
+                      className="underline disabled:opacity-50"
+                    >
+                      It&apos;s closed
+                    </button>
+                  </p>
+                ) : null}
+                <p className="flex flex-wrap gap-3">
                   <a
                     className="text-blue-700 underline"
-                    href={open.sourceLink.href}
+                    href={googleMapsUrl(openScale.lat, openScale.lng)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {open.sourceLink.kind === "post"
-                      ? `${open.sourceLink.platformLabel} post`
-                      : open.sourceLink.platform === "reddit"
-                        ? "Reddit"
-                        : `${open.sourceLink.platformLabel} group`}
+                    Open in Google Maps
                   </a>
-                ) : null}
-                {!isHistory && onConfirm ? (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => onConfirm(open.id)}
-                    className="underline disabled:opacity-50"
+                  <a
+                    className="text-blue-700 underline"
+                    href={SCALES_SOURCE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
-                    Still there
-                  </button>
-                ) : null}
-                {!isHistory && onNotThere ? (
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => onNotThere(open.id)}
-                    className="underline disabled:opacity-50"
-                  >
-                    Not there
-                  </button>
-                ) : null}
-              </p>
-              {!isHistory && onAdjust ? (
-                <p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenId(null);
-                      onAdjust(open.id);
-                    }}
-                    className="text-xs text-slate-600 underline"
-                  >
-                    Wrong spot? Adjust location
-                  </button>
+                    Official station list
+                  </a>
                 </p>
-              ) : null}
-            </div>
-          </InfoWindow>
-        ) : null}
+                {onAdjust ? (
+                  <p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenId(null);
+                        onAdjust(openScale.id);
+                      }}
+                      className="text-xs text-slate-600 underline"
+                    >
+                      Wrong spot? Adjust location
+                    </button>
+                    {openScale.adjusted ? (
+                      <span className="text-xs text-slate-500"> · adjusted by visitors</span>
+                    ) : null}
+                  </p>
+                ) : null}
+              </div>
+            </InfoWindow>
+          ) : null}
 
-        {focusSpot ? (
-          <AdvancedMarker
-            position={{ lat: focusSpot.lat, lng: focusSpot.lng }}
-            zIndex={500}
-            title={focusSpot.label}
-            anchorLeft={focusSpot.kind === "user" ? "-50%" : undefined}
-            anchorTop={focusSpot.kind === "user" ? "-50%" : undefined}
-            onClick={() => {
-              setOpenId(null);
-              setFocusPopupOpen(true);
-            }}
-          >
-            {focusSpot.kind === "user" ? <UserLocationDot /> : <SearchPin />}
-          </AdvancedMarker>
-        ) : null}
+          {open ? (
+            <InfoWindow
+              position={{ lat: open.lat, lng: open.lng }}
+              pixelOffset={[0, -10]}
+              onCloseClick={() => setOpenId(null)}
+              headerContent={
+                <p className="font-semibold text-slate-900">
+                  {open.label || open.road || "Reported location"}
+                  {open.direction ? ` · ${open.direction}` : ""}
+                </p>
+              }
+            >
+              <div className="space-y-1 text-sm text-slate-900">
+                <p>
+                  {open.state === "active" ? "Confirmed " : "Unconfirmed — last seen "}
+                  {isHistory
+                    ? `${timeBeforeSnapshot(open.lastConfirmedAt, now)} (${formatAlbertaTime(new Date(open.lastConfirmedAt).getTime())})`
+                    : timeAgo(open.lastConfirmedAt, now)}
+                </p>
+                <p>
+                  {open.confirmationCount} report{open.confirmationCount === 1 ? "" : "s"}
+                  {open.lowConfidence ? " · location approximate" : ""}
+                  {open.notThereVotes ? ` · ${notThereText(open.notThereVotes)}` : ""}
+                </p>
+                <p className="flex flex-wrap gap-3 pt-1">
+                  <a
+                    className="text-blue-700 underline"
+                    href={googleMapsUrl(open.lat, open.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open in Google Maps
+                  </a>
+                  {open.sourceLink ? (
+                    <a
+                      className="text-blue-700 underline"
+                      href={open.sourceLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {open.sourceLink.kind === "post"
+                        ? `${open.sourceLink.platformLabel} post`
+                        : open.sourceLink.platform === "reddit"
+                          ? "Reddit"
+                          : `${open.sourceLink.platformLabel} group`}
+                    </a>
+                  ) : null}
+                  {!isHistory && onConfirm ? (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => onConfirm(open.id)}
+                      className="underline disabled:opacity-50"
+                    >
+                      Still there
+                    </button>
+                  ) : null}
+                  {!isHistory && onNotThere ? (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => onNotThere(open.id)}
+                      className="underline disabled:opacity-50"
+                    >
+                      Not there
+                    </button>
+                  ) : null}
+                </p>
+                {!isHistory && onAdjust ? (
+                  <p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenId(null);
+                        onAdjust(open.id);
+                      }}
+                      className="text-xs text-slate-600 underline"
+                    >
+                      Wrong spot? Adjust location
+                    </button>
+                  </p>
+                ) : null}
+              </div>
+            </InfoWindow>
+          ) : null}
 
-        {focusSpot && focusPopupOpen ? (
-          <InfoWindow
-            position={{ lat: focusSpot.lat, lng: focusSpot.lng }}
-            pixelOffset={focusSpot.kind === "user" ? [0, -12] : [0, -34]}
-            onCloseClick={() => setFocusPopupOpen(false)}
-            headerContent={<p className="font-semibold text-slate-900">{focusSpot.label}</p>}
-          >
-            <div className="space-y-1.5 text-sm text-slate-900">
-              <p className="flex gap-3">
-                {!isHistory && onPick ? (
+          {focusSpot ? (
+            <AdvancedMarker
+              position={{ lat: focusSpot.lat, lng: focusSpot.lng }}
+              zIndex={500}
+              title={focusSpot.label}
+              anchorLeft={focusSpot.kind === "user" ? "-50%" : undefined}
+              anchorTop={focusSpot.kind === "user" ? "-50%" : undefined}
+              onClick={() => {
+                setOpenId(null);
+                setFocusPopupOpen(true);
+              }}
+            >
+              {focusSpot.kind === "user" ? <UserLocationDot /> : <SearchPin />}
+            </AdvancedMarker>
+          ) : null}
+
+          {focusSpot && focusPopupOpen ? (
+            <InfoWindow
+              position={{ lat: focusSpot.lat, lng: focusSpot.lng }}
+              pixelOffset={focusSpot.kind === "user" ? [0, -12] : [0, -34]}
+              onCloseClick={() => setFocusPopupOpen(false)}
+              headerContent={<p className="font-semibold text-slate-900">{focusSpot.label}</p>}
+            >
+              <div className="space-y-1.5 text-sm text-slate-900">
+                <p className="flex gap-3">
+                  {!isHistory && onPick ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFocusPopupOpen(false);
+                        onPick({ lat: focusSpot.lat, lng: focusSpot.lng });
+                      }}
+                      className="text-blue-700 underline"
+                    >
+                      Report a sighting here
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => {
                       setFocusPopupOpen(false);
-                      onPick({ lat: focusSpot.lat, lng: focusSpot.lng });
+                      onClearFocus();
                     }}
-                    className="text-blue-700 underline"
+                    className="text-slate-600 underline"
                   >
-                    Report a sighting here
+                    Clear
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFocusPopupOpen(false);
-                    onClearFocus();
-                  }}
-                  className="text-slate-600 underline"
-                >
-                  Clear
-                </button>
-              </p>
-            </div>
-          </InfoWindow>
-        ) : null}
+                </p>
+              </div>
+            </InfoWindow>
+          ) : null}
 
-        {!isHistory && draft && onPick ? (
-          <AdvancedMarker
-            position={draft}
-            draggable
-            zIndex={1000}
-            title={
-              moving
-                ? onClearDraft
-                  ? "New location — drag to adjust, or click to cancel"
-                  : "New location — drag to adjust"
-                : onClearDraft
-                  ? "Your report — drag to adjust, or click to remove"
-                  : "Your report — drag to adjust"
-            }
-            onClick={
-              onClearDraft
-                ? () => {
-                    if (draggingDraftRef.current || Date.now() - lastDraftDragEndRef.current < 150) return;
-                    onClearDraft();
-                  }
-                : undefined
-            }
-            onDragStart={() => {
-              draggingDraftRef.current = true;
-            }}
-            onDragEnd={(e) => {
-              draggingDraftRef.current = false;
-              lastDraftDragEndRef.current = Date.now();
-              const ll = e.latLng;
-              if (!ll) return;
-              const moved = Math.abs(ll.lat() - draft.lat) > 1e-7 || Math.abs(ll.lng() - draft.lng) > 1e-7;
-              if (moved) onPick({ lat: ll.lat(), lng: ll.lng() });
-              else onClearDraft?.(); // A tap, not a drag: remove the pin.
-            }}
-          >
-            <DraftPin />
-          </AdvancedMarker>
-        ) : null}
-      </GoogleMap>
+          {!isHistory && draft && onPick ? (
+            <AdvancedMarker
+              position={draft}
+              draggable
+              zIndex={1000}
+              title={
+                moving
+                  ? onClearDraft
+                    ? "New location — drag to adjust, or click to cancel"
+                    : "New location — drag to adjust"
+                  : onClearDraft
+                    ? "Your report — drag to adjust, or click to remove"
+                    : "Your report — drag to adjust"
+              }
+              onClick={
+                onClearDraft
+                  ? () => {
+                      if (draggingDraftRef.current || Date.now() - lastDraftDragEndRef.current < 150) return;
+                      onClearDraft();
+                    }
+                  : undefined
+              }
+              onDragStart={() => {
+                draggingDraftRef.current = true;
+              }}
+              onDragEnd={(e) => {
+                draggingDraftRef.current = false;
+                lastDraftDragEndRef.current = Date.now();
+                const ll = e.latLng;
+                if (!ll) return;
+                const moved = Math.abs(ll.lat() - draft.lat) > 1e-7 || Math.abs(ll.lng() - draft.lng) > 1e-7;
+                if (moved) onPick({ lat: ll.lat(), lng: ll.lng() });
+                else onClearDraft?.(); // A tap, not a drag: remove the pin.
+              }}
+            >
+              <DraftPin />
+            </AdvancedMarker>
+          ) : null}
+        </GoogleMap>
+      </div>
     </APIProvider>
   );
 }
