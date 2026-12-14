@@ -158,6 +158,9 @@ async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>)
     clientHash: hash,
   });
   if (outcome.status === "repeat") return { ok: true, message: `You've already said that. Thanks!` };
+  if (outcome.status === "elsewhere") {
+    return { ok: false, error: "You just reported a different scale. Try again in a few minutes." };
+  }
 
   if (status === "open") {
     after(async () => {

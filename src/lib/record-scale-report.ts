@@ -6,7 +6,10 @@ import type { ScaleStatus } from "@/lib/scale-status";
 /** The same person saying the same thing about a scale again within this window is ignored. */
 export const SCALE_REPEAT_WINDOW_MIN = 30;
 
-export type ScaleReportResult = { status: "recorded" } | { status: "repeat" };
+/** One visitor can't be at two scales at once: a report about another scale this soon is refused. */
+export const SCALE_SWITCH_WINDOW_MIN = 10;
+
+export type ScaleReportResult = { status: "recorded" } | { status: "repeat" } | { status: "elsewhere" };
 
 /**
  * Records that a scale is open or closed. A visitor (or post) repeating the
@@ -28,6 +31,18 @@ export async function recordScaleReport(input: {
   // Who said it: the signed-in user, else the hashed IP, else the post (so a
   // retried workflow step doesn't record the same post twice).
   const voter = input.userId ?? input.clientHash ?? input.postUrl ?? null;
+
+  const person = input.userId ?? input.clientHash ?? null;
+  if (person) {
+    const elsewhere = (await db`
+      select 1 from scale_reports
+      where scale_id <> ${input.scaleId}
+        and coalesce(user_id, client_hash) = ${person}
+        and created_at > now() - make_interval(mins => ${SCALE_SWITCH_WINDOW_MIN})
+      limit 1
+    `) as unknown[];
+    if (elsewhere.length) return { status: "elsewhere" };
+  }
 
   if (voter) {
     const repeat = (await db`
