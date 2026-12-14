@@ -1,4 +1,17 @@
+import { preconnect } from "react-dom";
+
+/**
+ * Every page that shows the Google map renders one of these skeletons in its
+ * static shell, so warm up the Maps hosts here: the map tile is the page's
+ * largest paint on mobile, and the handshakes otherwise wait for hydration.
+ */
+function preconnectGoogleMaps() {
+  preconnect("https://maps.googleapis.com");
+  preconnect("https://maps.gstatic.com");
+}
+
 export function ExplorerSkeleton() {
+  preconnectGoogleMaps();
   return (
     <div className="mt-4" role="status" aria-busy="true" aria-label="Loading sightings">
       <div className="mb-3 h-10 w-full animate-pulse rounded-md bg-slate-200 dark:bg-slate-800" />
@@ -14,6 +27,7 @@ export function ExplorerSkeleton() {
 }
 
 export function HistorySkeleton() {
+  preconnectGoogleMaps();
   return (
     <div className="mt-4" role="status" aria-busy="true" aria-label="Loading sighting history">
       <div className="mb-3 h-44 w-full animate-pulse rounded-lg bg-slate-200 dark:bg-slate-800" />

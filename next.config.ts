@@ -52,4 +52,14 @@ export default withSentryConfig(withWorkflow(nextConfig), {
   sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
   silent: !process.env.CI,
   telemetry: false,
+  // Errors only (see src/lib/sentry.ts): drop the tracing, replay and debug-log
+  // code from the browser bundle. It was the largest script on the page and
+  // the main source of mobile main-thread blocking time in Lighthouse.
+  bundleSizeOptimizations: {
+    excludeDebugStatements: true,
+    excludeTracing: true,
+    excludeReplayIframe: true,
+    excludeReplayShadowDom: true,
+    excludeReplayWorker: true,
+  },
 });
