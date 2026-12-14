@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PREVIEW_VIEW, staticMapUrl } from "@/components/map-preview";
 
 describe("staticMapUrl", () => {
-  it("asks for the live map's default view at 640x640, scale 2", () => {
+  it("asks for the live map's default view as a 640x640 JPEG at scale 1", () => {
     const url = new URL(staticMapUrl(DEFAULT_PREVIEW_VIEW, "light", "KEY", ""));
     expect(url.origin + url.pathname).toBe("https://maps.googleapis.com/maps/api/staticmap");
     expect(url.searchParams.get("center")).toBe("53.5,-114.5");
     expect(url.searchParams.get("zoom")).toBe("6");
     expect(url.searchParams.get("size")).toBe("640x640");
-    expect(url.searchParams.get("scale")).toBe("2");
+    expect(url.searchParams.get("scale")).toBe("1");
+    expect(url.searchParams.get("format")).toBe("jpg");
     expect(url.searchParams.get("key")).toBe("KEY");
   });
 

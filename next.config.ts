@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   poweredByHeader: false,
   experimental: {
+    // Tailwind's CSS is ~10 KB: ship it in the HTML instead of as a
+    // render-blocking request (PageSpeed flagged ~140 ms on mobile).
+    inlineCss: true,
     // A reused Turbopack disk cache has made Vercel builds run src/instrumentation.ts
     // through PostCSS ("CssSyntaxError: Unknown word SENTRY_TUNNEL") in pats-pretrips.
     // Production builds start clean instead; `next dev` keeps its cache.

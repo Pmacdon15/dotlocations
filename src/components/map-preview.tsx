@@ -6,7 +6,12 @@ const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "";
 /** Same box as the live map (MAP_CLASS in sightings-map.tsx), so nothing moves when it takes over. */
 const BOX_CLASS = "h-[60vh] min-h-80 w-full overflow-hidden rounded-lg bg-slate-200 dark:bg-slate-800";
 
-/** Largest size the Static Maps API serves; requested at scale=2 for sharp phones. */
+/**
+ * Largest size the Static Maps API serves. Requested at scale=1 as a JPEG (~65 KB):
+ * the 1280 px PNG from scale=2 was ~265 KB and, on PageSpeed's slow-4G phone,
+ * downloading it was most of the page's largest-paint time. It's only on screen
+ * until the live map has drawn, so the softer image on sharp screens is brief.
+ */
 const SIZE = 640;
 
 /** The live map's default view (see sightings-map.tsx). */
@@ -40,7 +45,8 @@ export function staticMapUrl(view: MapPreviewView, scheme: "light" | "dark", key
     center: `${view.lat},${view.lng}`,
     zoom: String(view.zoom),
     size: `${SIZE}x${SIZE}`,
-    scale: "2",
+    scale: "1",
+    format: "jpg",
     key,
   });
   if (scheme === "dark") {
@@ -59,20 +65,35 @@ export function staticMapUrl(view: MapPreviewView, scheme: "light" | "dark", key
  *
  * At phone widths the 640 px image is drawn at its natural size, centered, so
  * it lines up with the live map at the same zoom; wider boxes stretch it to cover.
+ *
+ * With `overlay`, it covers the live map (which sits in a `relative` box) until
+ * the map's first tiles have drawn, so the box never goes blank in between.
  */
-export function MapPreview({ view = DEFAULT_PREVIEW_VIEW }: { view?: MapPreviewView }) {
-  if (!API_KEY) return <div className={`${BOX_CLASS} animate-pulse`} />;
+export function MapPreview({
+  view = DEFAULT_PREVIEW_VIEW,
+  overlay = false,
+}: {
+  view?: MapPreviewView;
+  overlay?: boolean;
+}) {
+  if (!API_KEY) return overlay ? null : <div className={`${BOX_CLASS} animate-pulse`} />;
 
   const light = staticMapUrl(view, "light");
   const dark = staticMapUrl(view, "dark");
 
   return (
-    <div className={BOX_CLASS}>
+    <div
+      className={
+        overlay
+          ? "pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-lg bg-slate-200 dark:bg-slate-800"
+          : BOX_CLASS
+      }
+      aria-hidden={overlay || undefined}
+    >
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcSet={`${dark} 2x`} />
+        <source media="(prefers-color-scheme: dark)" srcSet={dark} />
         <img
           src={light}
-          srcSet={`${light} 2x`}
           alt=""
           width={SIZE}
           height={SIZE}
