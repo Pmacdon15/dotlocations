@@ -9,7 +9,7 @@ const sentry = vi.hoisted(() => ({
 vi.mock("@sentry/nextjs", () => sentry);
 
 import { onRequestError, register } from "@/instrumentation";
-import { SENTRY_TUNNEL, sentryOptions } from "@/lib/sentry";
+import { beforeSend, isGoogleMapsInternalError, SENTRY_TUNNEL, sentryOptions } from "@/lib/sentry";
 
 describe("sentryOptions", () => {
   it("reports errors only, without personal data, when a DSN is set", () => {
@@ -24,6 +24,7 @@ describe("sentryOptions", () => {
       environment: "production",
       tracesSampleRate: 0,
       sendDefaultPii: false,
+      beforeSend,
     });
   });
 
@@ -82,5 +83,56 @@ describe("instrumentation", () => {
     );
     client.onRouterTransitionStart("/faq", "push");
     expect(sentry.captureRouterTransitionStart).toHaveBeenCalledWith("/faq", "push");
+  });
+});
+
+/** Frames as Sentry recorded them for DOTLOCATIONS-1 (getRootNode) and DOTLOCATIONS-A (setAttribute). */
+const sentryWrapper = {
+  filename: "node_modules/@sentry/browser/src/helpers.ts",
+  module: "@sentry/browser/src/helpers",
+};
+const mapsFrames = (file: string) => [
+  sentryWrapper,
+  { filename: "app:///maps-api-v3/api/js/67/4d/common.js" },
+  { filename: "app:///maps-api-v3/api/js/67/4d/common.js" },
+  { filename: `app:///maps-api-v3/api/js/67/4d/${file}.js` },
+];
+const unhandled = (frames: object[]) => ({
+  exception: { values: [{ stacktrace: { frames }, mechanism: { handled: false } }] },
+});
+
+describe("isGoogleMapsInternalError", () => {
+  it("matches unhandled errors thrown only inside Google Maps' own scripts", () => {
+    expect(isGoogleMapsInternalError(unhandled(mapsFrames("main")))).toBe(true);
+    expect(isGoogleMapsInternalError(unhandled(mapsFrames("map")))).toBe(true);
+    expect(
+      isGoogleMapsInternalError(
+        unhandled([{ filename: "https://maps.googleapis.com/maps-api-v3/api/js/67/4d/marker.js" }]),
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps errors with any of our frames on the stack", () => {
+    const ours = [...mapsFrames("marker"), { filename: "app:///_next/static/chunks/src_components_sightings-map.js" }];
+    expect(isGoogleMapsInternalError(unhandled(ours))).toBe(false);
+  });
+
+  it("keeps handled errors, errors without frames, and non-exception events", () => {
+    expect(
+      isGoogleMapsInternalError({
+        exception: { values: [{ stacktrace: { frames: mapsFrames("map") }, mechanism: { handled: true } }] },
+      }),
+    ).toBe(false);
+    expect(isGoogleMapsInternalError(unhandled([sentryWrapper]))).toBe(false);
+    expect(isGoogleMapsInternalError(unhandled([]))).toBe(false);
+    expect(isGoogleMapsInternalError({})).toBe(false);
+  });
+});
+
+describe("beforeSend", () => {
+  it("drops Google Maps internal errors and passes everything else through", () => {
+    expect(beforeSend(unhandled(mapsFrames("main")))).toBeNull();
+    const ours = unhandled([{ filename: "app:///_next/static/chunks/app.js" }]);
+    expect(beforeSend(ours)).toBe(ours);
   });
 });
