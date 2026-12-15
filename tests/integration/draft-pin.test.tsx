@@ -40,6 +40,8 @@ vi.mock("@vis.gl/react-google-maps", () => ({
   InfoWindow: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   MapControl: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   useMap: () => null,
+  useApiLoadingStatus: () => "LOADED",
+  APILoadingStatus: { LOADED: "LOADED", FAILED: "FAILED", AUTH_FAILURE: "AUTH_FAILURE" },
   ColorScheme: { DARK: "DARK", LIGHT: "LIGHT" },
   ControlPosition: {
     TOP_LEFT: "TOP_LEFT",

@@ -64,7 +64,9 @@ export function HeatmapOverlay({ points }: { points: readonly HeatPoint[] }) {
   const map = useMap();
 
   useEffect(() => {
-    if (!map || points.length === 0) return;
+    // The Maps library can be missing if its script failed to load; draw nothing then.
+    if (!map || points.length === 0 || typeof google === "undefined" || !google.maps?.OverlayView) return;
+    let removed = false;
 
     const palette = buildPalette();
     const maxWeight = points.reduce((m, p) => Math.max(m, p.weight), 1);
@@ -85,6 +87,17 @@ export function HeatmapOverlay({ points }: { points: readonly HeatPoint[] }) {
       }
 
       draw() {
+        // Google can call draw() from a frame it queued before teardown; by then the canvas is gone.
+        if (removed) return;
+        try {
+          this.paint();
+        } catch (error) {
+          // A failed paint only loses the heat layer for this frame; the map itself keeps working.
+          console.warn("Heatmap overlay failed to draw", error);
+        }
+      }
+
+      paint() {
         const projection = this.getProjection();
         const center = map?.getCenter();
         if (!projection || !center || !map) return;
@@ -153,6 +166,7 @@ export function HeatmapOverlay({ points }: { points: readonly HeatPoint[] }) {
     overlay.setMap(map);
     const idle = map.addListener("idle", () => overlay.draw());
     return () => {
+      removed = true;
       idle.remove();
       overlay.setMap(null);
     };
