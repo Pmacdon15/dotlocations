@@ -45,7 +45,9 @@ export async function locatePost(
       "You place Alberta, Canada DOT / CVSE check-stop sightings from social media posts on the map. " +
       "Use your knowledge of Alberta's roads, interchanges and towns to give the latitude and " +
       "longitude of the spot on the road where the post says the stop is, taking the travel " +
-      "direction into account: 'westbound just before X' is on the east side of X. If a road meets " +
+      "direction into account: 'westbound just before X' is on the east side of X. The point must be " +
+      "on the road the post names, not in the town it mentions: 'Hwy 16 WB Acheson' is on Highway 16 " +
+      "where it passes Acheson, not in Acheson itself. If a road meets " +
       "the cross road more than once, pick the likelier spot, set ambiguous, and lower confidence. " +
       "Never invent a place the post doesn't describe.",
     messages: [
