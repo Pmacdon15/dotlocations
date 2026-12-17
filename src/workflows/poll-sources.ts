@@ -147,7 +147,7 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   const { sql } = await import("@/lib/db");
   const { shouldParsePost } = await import("@/lib/ingest/prefilter");
   const { parsePost } = await import("@/lib/ingest/parse-post");
-  const { geocodeInAlberta } = await import("@/lib/ingest/geocode");
+  const { geocodeInAlberta, snapToRoad } = await import("@/lib/ingest/geocode");
   const { locatePost } = await import("@/lib/ingest/locate-post");
   const { recordSighting } = await import("@/lib/record-sighting");
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
@@ -230,6 +230,8 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   });
   place ??= query ? await geocodeInAlberta(query) : null;
   if (!place) return save(scale ? "scale_status" : "no_location", parsed);
+  // Both place from memory or a town name; put the pin on the road the post names.
+  place = await snapToRoad(place, parsed.road, parsed.direction);
   if (scale && distanceMeters(place, scale) < SAME_AS_SCALE_M) return save("scale_status", parsed);
 
   const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
