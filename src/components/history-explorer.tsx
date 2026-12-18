@@ -39,6 +39,7 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
+import { foldSightingsIntoScales } from "@/lib/scale-sightings";
 import {
   type HistoricalScaleReport,
   latestScaleReportsAt,
@@ -175,13 +176,14 @@ export function HistoryExplorer({ data }: { data: Promise<InitialHistoryPayload>
     return () => globalThis.clearInterval(id);
   }, [isPlaying, window.stepCount]);
 
-  const snapshot = useMemo<VisibleSighting[]>(() => sightingsAtTime(history, selectedMs), [history, selectedMs]);
-
   // Each scale as it stood at the selected time: the newest report made before it decides.
-  const scales = useMemo<ScaleView[]>(() => {
+  // A sighting on a scale shows as the scale being open, not a red pin on top of it.
+  const { snapshot, scales } = useMemo<{ snapshot: VisibleSighting[]; scales: ScaleView[] }>(() => {
     const latest = latestScaleReportsAt(scaleHistory, selectedMs);
-    return buildScaleViews(initial.scaleSummaries, selectedMs, (id) => latest.get(id) ?? null);
-  }, [scaleHistory, selectedMs, initial.scaleSummaries]);
+    const summaries = initial.scaleSummaries.map((r) => ({ ...r, latest: latest.get(r.scaleId) ?? null }));
+    const folded = foldSightingsIntoScales(sightingsAtTime(history, selectedMs), summaries);
+    return { snapshot: folded.sightings, scales: buildScaleViews(folded.summaries, selectedMs) };
+  }, [history, scaleHistory, selectedMs, initial.scaleSummaries]);
 
   const { activeCount, unconfirmedCount } = useMemo(() => {
     let active = 0;
