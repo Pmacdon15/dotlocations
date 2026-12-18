@@ -216,3 +216,5 @@ fails and the current deployment stays live. Preview and local builds skip it.
 
 Released into the public domain under [The Unlicense](LICENSE). Anyone is free to use, modify, or
 redistribute this code for any purpose, completely at their own risk, with no warranty of any kind.
+
+_Signed commit verification test (2026-12-17)._
