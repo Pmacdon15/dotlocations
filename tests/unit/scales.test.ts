@@ -24,6 +24,8 @@ import {
   SCALE_IDS,
   SCALE_SWITCH_WINDOW_MS,
   SCALES,
+  SIGHTING_AT_SCALE_M,
+  scaleAtSpot,
   scaleSearchNames,
   scaleTitle,
 } from "@/lib/scales";
@@ -241,5 +243,26 @@ describe("couldReachScale", () => {
   it("allows anything once the switch window has passed, and the same spot any time", () => {
     expect(couldReachScale(scale("airdrie-vis"), scale("coutts-vis"), SCALE_SWITCH_WINDOW_MS)).toBe(true);
     expect(couldReachScale(scale("airdrie-vis"), scale("airdrie-vis"), 0)).toBe(true);
+  });
+});
+
+describe("scaleAtSpot", () => {
+  const airdrie = getScale("airdrie-vis")!;
+  // About 1 m of latitude in degrees.
+  const M = 1 / 111_320;
+
+  it("finds the scale a sighting is reported at", () => {
+    expect(scaleAtSpot({ lat: airdrie.lat + 50 * M, lng: airdrie.lng })?.id).toBe("airdrie-vis");
+  });
+
+  it("leaves a spot down the highway as its own sighting", () => {
+    expect(scaleAtSpot({ lat: airdrie.lat + (SIGHTING_AT_SCALE_M + 200) * M, lng: airdrie.lng })).toBeUndefined();
+  });
+
+  it("counts where visitors adjusted the scale to", () => {
+    const moved = { lat: airdrie.lat + 2_000 * M, lng: airdrie.lng };
+    const spot = { lat: moved.lat + 30 * M, lng: moved.lng };
+    expect(scaleAtSpot(spot)).toBeUndefined();
+    expect(scaleAtSpot(spot, new Map([["airdrie-vis", moved]]))?.id).toBe("airdrie-vis");
   });
 });
