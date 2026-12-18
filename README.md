@@ -218,3 +218,5 @@ Released into the public domain under [The Unlicense](LICENSE). Anyone is free t
 redistribute this code for any purpose, completely at their own risk, with no warranty of any kind.
 
 _Signed commit verification test (2026-12-17)._
+
+_Signed commit via Muse + gh-mcp (2026-12-17)._
