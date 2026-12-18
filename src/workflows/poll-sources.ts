@@ -153,7 +153,7 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
   const { safePostUrl } = await import("@/lib/ingest/scrapecreators");
   const { recordScaleReport } = await import("@/lib/record-scale-report");
-  const { getScale, scaleTitle } = await import("@/lib/scales");
+  const { getScale, scaleAtSpot, scaleTitle } = await import("@/lib/scales");
   const { distanceMeters } = await import("@/lib/geo");
   const { notifyScaleOpenSubscribers, notifySightingSubscribers } = await import("@/lib/push");
   const db = sql();
@@ -233,6 +233,27 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   // Both place from memory or a town name; put the pin on the road the post names.
   place = await snapToRoad(place, parsed.road, parsed.direction);
   if (scale && distanceMeters(place, scale) < SAME_AS_SCALE_M) return save("scale_status", parsed);
+  // A post placed right at a scale ("DOT at the Airdrie scale") means that scale is open.
+  const atScale = scale ? undefined : scaleAtSpot(place);
+  if (atScale) {
+    const atScaleOutcome = await recordScaleReport({
+      scaleId: atScale.id,
+      status: "open",
+      source: source.platform,
+      postUrl,
+      reportedAt: postedAt,
+    });
+    if (atScaleOutcome.status === "recorded") {
+      await notifyScaleOpenSubscribers({
+        id: atScale.id,
+        title: scaleTitle(atScale),
+        lat: atScale.lat,
+        lng: atScale.lng,
+        source: source.platform,
+      }).catch((err) => console.warn(`[poll] ${sourceId}: scale push failed for ${atScale.id}`, err));
+    }
+    return save("scale_status", { ...parsed, scale_id: atScale.id, scale_status: "open" });
+  }
 
   const label = [parsed.road, parsed.direction, parsed.relative_position, parsed.nearest_cross_street_or_town]
     .filter(Boolean)

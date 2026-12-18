@@ -19,6 +19,7 @@ import {
   type NearbyRadiusKm,
   summarizeNearby,
 } from "@/lib/nearby";
+import { foldSightingsIntoScales } from "@/lib/scale-sightings";
 import type { ScaleReportSummary } from "@/lib/scale-status";
 import { scaleTitle } from "@/lib/scales";
 import { LocationSearch, type VisibleSighting } from "./location-search";
@@ -110,16 +111,16 @@ export function SightingsExplorer({
     [selected, deepLinkId],
   );
 
-  const visible = useMemo<VisibleSighting[]>(() => {
-    const out: VisibleSighting[] = [];
+  // A sighting on a weigh scale shows as the scale being open, not a red pin on top of it.
+  const { visible, scales } = useMemo<{ visible: VisibleSighting[]; scales: ScaleView[] }>(() => {
+    const live: VisibleSighting[] = [];
     for (const s of all) {
       const state = sightingState(s.lastConfirmedAt, now, s.notThereVotes);
-      if (state !== "gone") out.push({ ...s, state });
+      if (state !== "gone") live.push({ ...s, state });
     }
-    return out;
-  }, [all, now]);
-
-  const scales = useMemo<ScaleView[]>(() => buildScaleViews(scaleReports, now), [scaleReports, now]);
+    const folded = foldSightingsIntoScales(live, scaleReports);
+    return { visible: folded.sightings, scales: buildScaleViews(folded.summaries, now) };
+  }, [all, scaleReports, now]);
 
   const nearby = useMemo(
     () => (focusSpot ? summarizeNearby(focusSpot, visible, nearbyRadiusKm) : null),
