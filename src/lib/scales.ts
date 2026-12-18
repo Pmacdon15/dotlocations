@@ -127,3 +127,28 @@ export function couldReachScale(
   const maxMeters = (MAX_DRIVING_KMH * 1000 * Math.max(0, elapsedMs)) / (60 * 60 * 1000);
   return meters <= maxMeters;
 }
+
+/**
+ * A sighting reported this close to a scale is the scale itself being open,
+ * not a separate spot. Tight enough that a pull-out down the highway still
+ * counts as its own sighting.
+ */
+export const SIGHTING_AT_SCALE_M = 300;
+
+/**
+ * The scale a reported spot is at: the nearest one within SIGHTING_AT_SCALE_M
+ * of its official coordinates or of where visitors adjusted it to, else
+ * undefined. `adjusted` maps scale id to its adjusted position.
+ */
+export function scaleAtSpot(
+  spot: { lat: number; lng: number },
+  adjusted: ReadonlyMap<string, { lat: number; lng: number }> = new Map(),
+): Scale | undefined {
+  let best: { scale: Scale; meters: number } | undefined;
+  for (const scale of SCALES) {
+    const moved = adjusted.get(scale.id);
+    const meters = Math.min(distanceMeters(spot, scale), moved ? distanceMeters(spot, moved) : Infinity);
+    if (meters <= SIGHTING_AT_SCALE_M && (!best || meters < best.meters)) best = { scale, meters };
+  }
+  return best?.scale;
+}

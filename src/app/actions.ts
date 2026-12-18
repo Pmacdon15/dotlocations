@@ -4,15 +4,15 @@ import { updateTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
-import { SCALES_TAG } from "@/dal/scales";
+import { getScaleReports, SCALES_TAG } from "@/dal/scales";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { clientHash } from "@/lib/client-hash";
 import { DIRECTIONS, isInAlberta } from "@/lib/geo";
 import { notifyScaleOpenSubscribers, notifySightingSubscribers } from "@/lib/push";
 import { recordScaleReport } from "@/lib/record-scale-report";
 import { confirmSighting, markNotThere, recentReportCount, recordSighting } from "@/lib/record-sighting";
-import { SCALE_STATUSES } from "@/lib/scale-status";
-import { getScale, scaleTitle } from "@/lib/scales";
+import { SCALE_STATUSES, type ScaleStatus } from "@/lib/scale-status";
+import { getScale, type Scale, scaleAtSpot, scaleTitle } from "@/lib/scales";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -60,6 +60,18 @@ async function reportSightingUnsafe(input: z.input<typeof reportSchema>): Promis
   const hash = await clientHash();
   const limited = await checkRateLimit(hash);
   if (limited) return { ok: false, error: limited };
+
+  // A report at a scale means the scale is open: mark it open (the green
+  // square) instead of dropping a separate red sighting on top of it.
+  const scale = await scaleAt(lat, lng);
+  if (scale) {
+    return markScaleStatus(
+      scale,
+      "open",
+      hash,
+      `That's the ${scaleTitle(scale)}, so it's marked open for the next 3 hours.`,
+    );
+  }
 
   const { sightingId, merged } = await recordSighting({
     lat,
@@ -151,6 +163,28 @@ async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>)
   const limited = await checkRateLimit(hash);
   if (limited) return { ok: false, error: limited };
 
+  return markScaleStatus(scale, status, hash);
+}
+
+/** The scale a reported spot is at, counting where visitors adjusted scales to. */
+async function scaleAt(lat: number, lng: number): Promise<Scale | undefined> {
+  const adjusted = new Map<string, { lat: number; lng: number }>();
+  try {
+    for (const r of await getScaleReports()) if (r.position) adjusted.set(r.scaleId, r.position);
+  } catch (error) {
+    // Without the adjusted spots, the official ones still catch most reports.
+    console.warn("[action] couldn't load adjusted scale positions", error);
+  }
+  return scaleAtSpot({ lat, lng }, adjusted);
+}
+
+/** Records a scale as open or closed for a rate-limited visitor and tells subscribers it opened. */
+async function markScaleStatus(
+  scale: Scale,
+  status: ScaleStatus,
+  hash: string,
+  recordedMessage = `Thanks. ${scaleTitle(scale)} is marked ${status} for the next 3 hours.`,
+): Promise<ActionResult> {
   const outcome = await recordScaleReport({
     scaleId: scale.id,
     status,
@@ -183,5 +217,5 @@ async function reportScaleStatusUnsafe(input: z.input<typeof scaleReportSchema>)
   }
 
   updateTag(SCALES_TAG);
-  return { ok: true, message: `Thanks. ${scaleTitle(scale)} is marked ${status} for the next 3 hours.` };
+  return { ok: true, message: recordedMessage };
 }
