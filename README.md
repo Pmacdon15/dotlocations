@@ -198,9 +198,8 @@ re-run on that fix commit.
 
 Production errors go to Sentry; every hour, and 5 minutes after each Production deploy,
 `.github/workflows/sentry-poll.yml` opens a GitHub
-issue for each new one (label `bug`). After checking it's a real error, you add the `claude` label, which
-starts Claude Code (`.github/workflows/claude.yml`) to open a draft PR with the fix; the poll never starts
-Claude itself. Adding the `claude` label to any issue does the same. Setup and
+issue for each new one (labels `claude` and `bug`) and starts Claude Code (`.github/workflows/claude.yml`),
+which opens a draft PR with the fix. Adding the `claude` label to any issue does the same. Setup and
 testing: [docs/auto-fix-pipeline.md](docs/auto-fix-pipeline.md).
 
 ## Schema
