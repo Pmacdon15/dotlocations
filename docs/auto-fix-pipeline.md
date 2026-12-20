@@ -3,23 +3,21 @@
 **What it does:** an error happens on www.abdotwatch.com → **Sentry** catches it →
 every hour, and 5 minutes after each Production deploy, a **GitHub Action**
 (`sentry-poll.yml`) asks Sentry for new
-errors and opens a **GitHub issue** for each (label `bug`, assigned to
-Pmacdon15, with the Sentry details) → **you** check it's a real error from the
-app and add the `claude` label → that starts **Claude Code** → Claude opens a
-**draft pull request** with the fix → **you** review and merge. The poll never
-starts Claude itself, because the issue's text comes from error reports.
+errors and opens a **GitHub issue** for each (labels `claude` and `bug`,
+assigned to Pmacdon15, with the Sentry details) → it starts **Claude Code** →
+Claude opens a **draft pull request** with the fix → **you** review and merge.
 It works on Sentry's free plan. It's the same pipeline as pats-pretrips.
 
 **In code:**
 
-| File                                                                                                                            | What it does                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.github/workflows/sentry-poll.yml`, `scripts/sentry-poll.ts`                                                                   | Every hour, and 5 minutes after each Production deploy: opens an issue for each new production error in Sentry (last 24 hours, up to 5 a run); you add the `claude` label to start Claude on it. Skips errors that already have an issue. Then cleans up: resolves any still-unresolved Sentry issue whose GitHub issue is closed (needs `SENTRY_WRITE_TOKEN`; skips regressions seen after the close). |
-| `.github/workflows/claude.yml`                                                                                                  | Starts when an issue gets the `claude` label, or when you comment `@claude` on an issue or PR. Claude's commits are signed.                                                                                                                                                                                                                                                                             |
-| `.github/workflows/sentry-resolve.yml`                                                                                          | When Claude's PR (branch `claude/issue-<n>`) is merged, resolves the Sentry issue.                                                                                                                                                                                                                                                                                                                      |
-| `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/lib/sentry.ts`, `src/app/error.tsx`, `src/app/global-error.tsx` | Sends errors to Sentry, from the server and the browser. Errors only, no personal data. Browser events go through `/monitoring`, so ad blockers don't drop them.                                                                                                                                                                                                                                        |
-| `next.config.ts`                                                                                                                | Uploads source maps to Sentry during the Vercel build, so stack traces show real code.                                                                                                                                                                                                                                                                                                                  |
-| `src/app/api/pipeline-test/route.ts`                                                                                            | Sends a fake error to Sentry, to test the whole pipeline (Step 4).                                                                                                                                                                                                                                                                                                                                      |
+| File                                                                                                                            | What it does                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/sentry-poll.yml`, `scripts/sentry-poll.ts`                                                                   | Every hour, and 5 minutes after each Production deploy: opens an issue for each new production error in Sentry (last 24 hours, up to 5 a run) and starts Claude on it. Skips errors that already have an issue. Then cleans up: resolves any still-unresolved Sentry issue whose GitHub issue is closed (needs `SENTRY_WRITE_TOKEN`; skips regressions seen after the close). |
+| `.github/workflows/claude.yml`                                                                                                  | Starts when an issue gets the `claude` label, or when you comment `@claude` on an issue or PR. Claude's commits are signed.                                                                                                                                                                                                                                                   |
+| `.github/workflows/sentry-resolve.yml`                                                                                          | When Claude's PR (branch `claude/issue-<n>`) is merged, resolves the Sentry issue.                                                                                                                                                                                                                                                                                            |
+| `src/instrumentation.ts`, `src/instrumentation-client.ts`, `src/lib/sentry.ts`, `src/app/error.tsx`, `src/app/global-error.tsx` | Sends errors to Sentry, from the server and the browser. Errors only, no personal data. Browser events go through `/monitoring`, so ad blockers don't drop them.                                                                                                                                                                                                              |
+| `next.config.ts`                                                                                                                | Uploads source maps to Sentry during the Vercel build, so stack traces show real code.                                                                                                                                                                                                                                                                                        |
+| `src/app/api/pipeline-test/route.ts`                                                                                            | Sends a fake error to Sentry, to test the whole pipeline (Step 4).                                                                                                                                                                                                                                                                                                            |
 
 > Names the code expects:
 > - Sentry organization **`pat-mac`**, project **`dotlocations`** (short IDs look like `DOTLOCATIONS-1A`)
@@ -83,8 +81,8 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://www.abdotwatch.com/api/pipe
 Each call opens a new Sentry issue "Error: Pipeline test: sent at …". Then:
 
 - **GitHub → Issues**, within an hour, or 5 minutes after a deploy (or **Actions** → **Sentry poll** → **Run
-  workflow**): an issue labelled `bug`, assigned to you. Add the `claude` label to it.
-- **GitHub → Actions**: a **Claude Code** run, once you add the label. It's a test error, so Claude opens no PR:
+  workflow**): an issue labelled `claude` and `bug`, assigned to you.
+- **GitHub → Actions**: a **Claude Code** run. It's a test error, so Claude opens no PR:
   it comments, closes the issue as _not planned_, and the Sentry issue is resolved.
 
 | Stops at…                        | Check                                                                                                                                        |
@@ -96,8 +94,7 @@ Each call opens a new Sentry issue "Error: Pipeline test: sent at …". Then:
 
 ## Day to day
 
-- When an error happens: read the new issue, check it's a real error from the app, and add the
-  `claude` label. Then wait for the draft PR, review it, merge it.
+- Nothing to do when an error happens: wait for the draft PR, review it, merge it.
   Merging closes the issue and resolves the Sentry error (it reopens if the error comes back).
 - Ask for changes with `@claude …` on the issue or PR (only you and collaborators can).
 - Send any issue to Claude by adding the `claude` label.
