@@ -1,7 +1,6 @@
 /*
  * Opens a GitHub issue for each new production error in this repo's Sentry
- * project and starts the Claude Code workflow on it. Run every hour, and
- * after each Production deploy, by
+ * project. Run every hour, and after each Production deploy, by
  * .github/workflows/sentry-poll.yml through scripts/sentry-poll.ts.
  *
  * Sentry's free plan can't create GitHub issues itself, so GitHub asks
@@ -12,9 +11,10 @@
  *   seen in the last 24 hours (so a late or missed run catches up).
  * - No duplicates: an error is skipped when an issue from the last 48 hours
  *   already names its short ID (e.g. DOTLOCATIONS-8) or has its title.
- * - The issue gets the Sentry summary as its body, the `claude` and `bug`
- *   labels and an assignee. Issues opened with the workflow's token don't
- *   start other workflows, so this starts claude.yml directly for the issue.
+ * - The issue gets the Sentry summary as its body, the `bug` label and an
+ *   assignee. It doesn't start Claude: the issue's text comes from error
+ *   reports, so a person reads it first and adds the `claude` label, which
+ *   starts claude.yml.
  */
 import { formatContext, type SentryEvent, type SentryFetch, type SentryIssue } from "./sentry-issue-context";
 import type { GitHubFetch } from "./sentry-issue-status";
@@ -23,6 +23,9 @@ const QUERY = encodeURIComponent("is:unresolved issue.category:error firstSeen:-
 const LOOKBACK_MS = 48 * 60 * 60 * 1000;
 /** GitHub caps an issue title at 256 characters. */
 const MAX_TITLE = 256;
+/** Claude only starts once a person has read the issue and added the label. */
+const START_CLAUDE = "Check this is a real error from the app, then add the `claude` label to start Claude on it.";
+const FOOTER = `\n---\n_Opened from Sentry by the sentry-poll workflow._\n\n${START_CLAUDE}\n`;
 
 export interface PollInput {
   fetchSentry: SentryFetch;
@@ -31,8 +34,6 @@ export interface PollInput {
   project: string;
   /** owner/name */
   repo: string;
-  /** The branch to run claude.yml from: the default branch. */
-  ref: string;
   assignee: string;
   now: Date;
   /** The most issues to open in one run, so a burst of errors can't flood. */
@@ -55,7 +56,6 @@ export async function pollSentry({
   org,
   project,
   repo,
-  ref,
   assignee,
   now,
   max = 5,
@@ -80,16 +80,12 @@ export async function pollSentry({
       method: "POST",
       body: {
         title: clipTitle(issue.title),
-        body: `${formatContext(issue, event)}\n---\n_Opened from Sentry by the sentry-poll workflow._\n`,
-        labels: ["claude", "bug"],
+        body: `${formatContext(issue, event)}${FOOTER}`,
+        labels: ["bug"],
         assignees: [assignee],
       },
     })) as { number: number };
-    await fetchGitHub(`/repos/${repo}/actions/workflows/claude.yml/dispatches`, {
-      method: "POST",
-      body: { ref, inputs: { issue_number: String(created.number) } },
-    });
-    lines.push(`Opened #${created.number} for ${issue.shortId ?? issue.id} and started Claude.`);
+    lines.push(`Opened #${created.number} for ${issue.shortId ?? issue.id}. Add the claude label to start Claude.`);
   }
   const known = issues.length - fresh.length;
   if (known) lines.push(`${known} already had an issue.`);
