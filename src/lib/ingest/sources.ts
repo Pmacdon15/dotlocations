@@ -28,8 +28,8 @@ type SourceBase = {
   /** How many of the newest posts to read each poll. */
   postsPerPoll: number;
   /**
-   * During the day, poll once every N hours (default 1 = every hour), on Alberta
-   * hours divisible by N. Keeps credit usage proportional to each source's
+   * During the day, poll once every N hours, on Alberta hours divisible by N. The
+   * default, 1, also polls at half past, so every half hour. Keeps credit usage proportional to each source's
    * signal quality and priority. Night polls include every enabled source.
    */
   everyPolls?: number;
@@ -63,6 +63,11 @@ export type FacebookGroupSource = SourceBase & {
   platform: "facebook";
   kind: "facebook-group";
   groupUrl: string;
+  /**
+   * Also read the group sorted by recent activity each poll, to catch posts the
+   * newest-first list leaves out. Roughly doubles the source's credits.
+   */
+  alsoRecentActivity?: boolean;
 };
 
 export type RedditSubredditSearchSource = SourceBase & {
@@ -125,6 +130,7 @@ export const MAIN_GROUP: FacebookGroupSource = {
   groupUrl: "https://www.facebook.com/groups/976539117196331/",
   postsPerPoll: 10,
   everyPolls: 1,
+  alsoRecentActivity: true,
   dedicatedSightingsFeed: true,
   enabled: true,
 };
@@ -529,9 +535,10 @@ export function isAcceptedScaleReport(
 }
 
 /**
- * Polling follows Alberta time (whatever UTC offset the runtime's tzdata gives): hourly from 6 am to 6 pm, then
- * every 4 hours overnight (10 pm and 2 am). The hourly cron in `vercel.json`
- * fires every hour and skips the hours that aren't on this schedule.
+ * Polling follows Alberta time (whatever UTC offset the runtime's tzdata gives): every
+ * half hour from 6 am to 6 pm, then every 4 hours overnight (10 pm and 2 am).
+ * The cron in `vercel.json` fires every half hour and skips the times that
+ * aren't on this schedule.
  */
 export const POLL_TIME_ZONE = "America/Edmonton";
 const DAY_FIRST_HOUR = 6;
@@ -546,25 +553,31 @@ export function albertaHour(date: Date): number {
   return Number(hour) % 24;
 }
 
-/** True for daytime hours (6 am–6 pm, Alberta time), when polls are hourly. */
+/** True for daytime hours (6 am–6 pm, Alberta time), when polls are half-hourly. */
 export function isDaytimeHour(hour: number): boolean {
   return hour >= DAY_FIRST_HOUR && hour <= DAY_LAST_HOUR;
 }
 
-/** True when a poll runs at this Alberta hour: every daytime hour, plus 10 pm and 2 am. */
-export function isPollHour(hour: number): boolean {
+/**
+ * True when a poll runs at this Alberta hour: every daytime hour, plus 10 pm
+ * and 2 am. With `halfPast`, whether one runs at half past it: 6:30 am–5:30 pm.
+ */
+export function isPollHour(hour: number, halfPast = false): boolean {
+  if (halfPast) return isDaytimeHour(hour) && hour < DAY_LAST_HOUR;
   return isDaytimeHour(hour) || NIGHT_POLL_HOURS.includes(hour);
 }
 
 /**
  * True when `source` should be polled at this Alberta hour. In the daytime each
- * source keeps its `everyPolls` cadence (hourly, every 2 h, every 4 h); night
- * polls are already 4 hours apart, so every enabled source is polled then.
+ * source keeps its `everyPolls` cadence (every half hour, every 2 h, every 4 h);
+ * only top-priority sources (`everyPolls` 1) are read at half past. Night polls
+ * are already 4 hours apart, so every enabled source is polled then.
  */
-export function shouldPollSource(source: Source, hour: number): boolean {
-  if (!source.enabled || !isPollHour(hour)) return false;
+export function shouldPollSource(source: Source, hour: number, halfPast = false): boolean {
+  if (!source.enabled || !isPollHour(hour, halfPast)) return false;
   if (!isDaytimeHour(hour)) return true;
   const interval = Math.max(1, Math.floor(source.everyPolls ?? 1));
+  if (halfPast) return interval === 1;
   return hour % interval === 0;
 }
 

@@ -9,7 +9,7 @@ import {
   northArrowRotation,
 } from "@/lib/geo";
 import { mentionsAlbertaRoad, shouldParsePost } from "@/lib/ingest/prefilter";
-import { ACTIVE_FOR_MS, sightingState, timeAgo, VISIBLE_FOR_MS } from "@/lib/lifecycle";
+import { ACTIVE_FOR_MS, isTooOldToRead, sightingState, timeAgo, VISIBLE_FOR_MS } from "@/lib/lifecycle";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-09T18:00:00Z");
@@ -109,4 +109,15 @@ describe("prefilter", () => {
     expect(shouldParsePost("DOT blitz on QE2 south of Red Deer right now", { requireAlbertaContext: true })).toBe(true);
     expect(shouldParsePost("CVSE pulling trucks on Deerfoot NB", { requireAlbertaContext: true })).toBe(true);
   });
+});
+
+describe("isTooOldToRead", () => {
+  // Alberta is UTC-6 in July: 10 pm on July 10 is 04:00Z on July 11.
+  const tenPm = Date.parse("2026-07-11T04:00:00Z");
+  it("reads a post from earlier the same Alberta day, even after 12 hours", () =>
+    expect(isTooOldToRead(new Date("2026-07-10T13:00:00Z"), tenPm)).toBe(false));
+  it("skips yesterday's posts once they are 12 hours old", () =>
+    expect(isTooOldToRead(new Date("2026-07-10T05:30:00Z"), tenPm)).toBe(true));
+  it("still reads last night's posts from the last 12 hours", () =>
+    expect(isTooOldToRead(new Date("2026-07-11T04:00:00Z"), Date.parse("2026-07-11T12:00:00Z"))).toBe(false));
 });

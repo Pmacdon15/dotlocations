@@ -128,7 +128,7 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 
 1. Sign up at [scrapecreators.com](https://scrapecreators.com/) and purchase credits or a plan.
 2. Copy your API key from the dashboard and set it as `SCRAPECREATORS_API_KEY`.
-3. Configure which sources to poll (and their hourly cadences) in [`src/lib/ingest/sources.ts`](src/lib/ingest/sources.ts).
+3. Configure which sources to poll (and their cadences) in [`src/lib/ingest/sources.ts`](src/lib/ingest/sources.ts).
 
 ### 5. Cron & rate-limit secrets (`CRON_SECRET`, `RATE_LIMIT_SALT`) — optional
 
@@ -138,7 +138,7 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
   openssl rand -hex 32
   ```
 - In Vercel, adding `CRON_SECRET` automatically sends `Authorization: Bearer $CRON_SECRET` to `/api/cron/poll` when
-  the hourly cron in [`vercel.json`](vercel.json) runs.
+  the half-hourly cron in [`vercel.json`](vercel.json) runs.
 - Optionally generate a separate random string for `RATE_LIMIT_SALT` (used to salt hashed client IPs for rate
   limiting; falls back to `CRON_SECRET`).
 
@@ -160,13 +160,15 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 
 ## Polling
 
-`vercel.json` calls `/api/cron/poll` every hour (hourly crons need the Vercel Pro plan). The route polls on an
-Alberta-time schedule (`America/Edmonton`, so it follows Alberta's UTC offset through the year): every hour from 6 am to 6 pm, then at
-10 pm and 2 am; other hours return without polling. Each poll starts `pollSources`, which reads the enabled
+`vercel.json` calls `/api/cron/poll` every half hour (crons this frequent need the Vercel Pro plan). The route polls on an
+Alberta-time schedule (`America/Edmonton`, so it follows Alberta's UTC offset through the year): every half hour from 6 am to 6 pm, then at
+10 pm and 2 am; other times return without polling. Each poll starts `pollSources`, which reads the enabled
 sources in `src/lib/ingest/sources.ts` that are due. In the daytime each source keeps its cadence (`everyPolls`:
-hourly for primary Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads;
+every half hour for primary Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads;
 every 4 h for TikTok); the night polls read every enabled source. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
-so nothing is parsed twice. Whenever a scan pins a sighting or detects an open weigh scale (or a visitor
+so nothing is parsed twice. The main Facebook group is also read sorted by recent activity, because its
+newest-first list sometimes leaves posts out. A post missed by earlier polls is still used: within 12 hours it goes on
+the map, and later the same Alberta day it is added to History without an alert. Whenever a scan pins a sighting or detects an open weigh scale (or a visitor
 submits one manually), everyone with an enabled push subscription whose radius covers that location receives
 a Web Push alert (deduped via `push_deliveries`).
 

@@ -1,6 +1,7 @@
 import "server-only";
 import type {
   BlueskySearchSource,
+  FacebookGroupSource,
   InstagramHashtagSource,
   RedditSubredditSearchSource,
   Source,
@@ -193,7 +194,7 @@ async function requestJson<T>(endpoint: string, params: URLSearchParams, apiKey:
 export async function fetchSourcePosts(source: Source): Promise<SocialPost[]> {
   switch (source.kind) {
     case "facebook-group":
-      return fetchGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll });
+      return fetchFacebookGroupSource(source);
     case "reddit-subreddit-search":
       return fetchRedditSubredditSearch(source);
     case "x-search":
@@ -210,31 +211,82 @@ export async function fetchSourcePosts(source: Source): Promise<SocialPost[]> {
 }
 
 /**
- * Reads a public Facebook group's newest posts through ScrapeCreators. Each
+ * Reads a Facebook group source. The newest-first list sometimes leaves out a
+ * post for hours, so sources with `alsoRecentActivity` are read a second time
+ * sorted by recent activity and the two lists are merged. The second read is a
+ * bonus: if it fails, the newest-first posts are still used.
+ */
+export async function fetchFacebookGroupSource(
+  source: Pick<FacebookGroupSource, "id" | "groupUrl" | "postsPerPoll" | "alsoRecentActivity">,
+): Promise<GroupPost[]> {
+  const maxPosts = source.postsPerPoll;
+  const posts = await fetchGroupPosts(source.groupUrl, { maxPosts, logAs: source.id });
+  if (!source.alsoRecentActivity) return posts;
+
+  let active: GroupPost[];
+  try {
+    active = await fetchGroupPosts(source.groupUrl, { maxPosts, sortBy: "RECENT_ACTIVITY", logAs: source.id });
+  } catch (err) {
+    console.warn(`[poll] ${source.id}: reading recent activity failed`, err);
+    return posts;
+  }
+  const seen = new Set(posts.map((p) => p.id));
+  // Old posts resurface here when someone comments, and the poller takes a post
+  // with no time as brand new, so only posts with a readable time are added.
+  const extra = active.filter((p) => p.postedAt && !seen.has(p.id));
+  if (extra.length) {
+    console.info(
+      `[poll] ${source.id}: only in recent activity: ${extra.map((p) => `${p.id} (${p.postedAt})`).join(", ")}`,
+    );
+  }
+  return [...posts, ...extra];
+}
+
+/**
+ * Reads a public Facebook group's posts, newest first by default, through ScrapeCreators. Each
  * page is about 3 posts and costs 1 credit, so it pages only until it has
  * `maxPosts` posts.
  */
 export async function fetchGroupPosts(
   groupUrl: string,
-  { maxPosts = 10 }: { maxPosts?: number } = {},
+  {
+    maxPosts = 10,
+    sortBy = "CHRONOLOGICAL",
+    logAs,
+  }: {
+    maxPosts?: number;
+    sortBy?: "CHRONOLOGICAL" | "RECENT_ACTIVITY";
+    /** Source id to log what came back under, so a missing post can be traced. */
+    logAs?: string;
+  } = {},
 ): Promise<GroupPost[]> {
   const apiKey = requireApiKey();
   const posts: GroupPost[] = [];
   const seen = new Set<string>();
+  let withoutId = 0;
   let cursor: string | null = null;
   for (let page = 0; page < MAX_GROUP_PAGES && posts.length < maxPosts; page++) {
-    const params = new URLSearchParams({ url: groupUrl, sort_by: "CHRONOLOGICAL" });
+    const params = new URLSearchParams({ url: groupUrl, sort_by: sortBy });
     if (cursor) params.set("cursor", cursor);
 
     const body = await requestJson<FacebookApiResponse>(ENDPOINTS.facebookGroupPosts, params, apiKey);
     for (const post of (body.posts ?? []).map(toGroupPost)) {
-      if (post && !seen.has(post.id)) {
+      if (!post) withoutId++;
+      else if (!seen.has(post.id)) {
         seen.add(post.id);
         posts.push(post);
       }
     }
     if (!body.cursor || body.cursor === cursor) break;
     cursor = body.cursor;
+  }
+  if (logAs) {
+    const newest = posts.reduce<string | null>(
+      (max, p) => (p.postedAt && (!max || p.postedAt > max) ? p.postedAt : max),
+      null,
+    );
+    console.info(`[poll] ${logAs}: ${sortBy} returned ${posts.length} posts, newest ${newest ?? "unknown"}`);
+    if (withoutId) console.warn(`[poll] ${logAs}: ${sortBy} dropped ${withoutId} posts without an id`);
   }
   return posts.slice(0, maxPosts);
 }
