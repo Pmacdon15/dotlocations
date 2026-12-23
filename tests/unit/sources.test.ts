@@ -53,6 +53,15 @@ describe("shouldPollSource", () => {
     expect(polledAt(everyFour)).toEqual([2, 8, 12, 16, 22]);
   });
 
+  it("polls only the top-priority sources at half past", () => {
+    const daytime = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    const halfPastAt = (source: Source) =>
+      Array.from({ length: 24 }, (_, h) => h).filter((h) => shouldPollSource(source, h, true));
+    expect(halfPastAt(hourly)).toEqual(daytime);
+    expect(halfPastAt(everyTwo)).toEqual([]);
+    expect(halfPastAt(everyFour)).toEqual([]);
+  });
+
   it("never polls a disabled source", () => {
     expect(polledAt({ ...hourly, enabled: false })).toEqual([]);
   });
@@ -66,7 +75,7 @@ describe("Alberta poll schedule", () => {
   });
 
   it("polls hourly 6 am–6 pm and at 10 pm and 2 am", () => {
-    expect(Array.from({ length: 24 }, (_, h) => h).filter(isPollHour)).toEqual([
+    expect(Array.from({ length: 24 }, (_, h) => h).filter((h) => isPollHour(h))).toEqual([
       2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22,
     ]);
   });

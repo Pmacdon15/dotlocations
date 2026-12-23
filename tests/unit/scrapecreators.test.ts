@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   extractGoogleSnippetDate,
   fetchBlueskySearchPosts,
+  fetchFacebookGroupSource,
   fetchGroupPosts,
   fetchInstagramHashtagPosts,
   fetchRedditSubredditSearch,
@@ -249,6 +250,52 @@ describe("ScrapeCreators HTTP fetchers", () => {
     vi.stubEnv("SCRAPECREATORS_API_KEY", "");
     await expect(fetchGroupPosts(GROUP)).rejects.toThrow("SCRAPECREATORS_API_KEY is not set");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe("fetchFacebookGroupSource", () => {
+    const source = { id: "fb-test", groupUrl: GROUP, postsPerPoll: 3, alsoRecentActivity: true };
+    const dated = (posts: { id?: number; publishTime?: number }[]) =>
+      new Response(JSON.stringify({ success: true, posts, cursor: null }));
+    const sorts = () => fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("sort_by"));
+
+    beforeEach(() => {
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("adds posts that only show up under recent activity, past postsPerPoll", async () => {
+      fetchMock
+        .mockResolvedValueOnce(dated([1, 2, 3].map((id) => ({ id, publishTime: 1798000000 }))))
+        .mockResolvedValueOnce(dated([3, 4].map((id) => ({ id, publishTime: 1798050000 }))));
+      const posts = await fetchFacebookGroupSource(source);
+      expect(posts.map((p) => p.id)).toEqual(["1", "2", "3", "4"]);
+      expect(sorts()).toEqual(["CHRONOLOGICAL", "RECENT_ACTIVITY"]);
+    });
+
+    it("skips recent-activity posts with no time, which could be old", async () => {
+      fetchMock.mockResolvedValueOnce(dated([{ id: 1 }])).mockResolvedValueOnce(dated([{ id: 2 }]));
+      expect((await fetchFacebookGroupSource(source)).map((p) => p.id)).toEqual(["1"]);
+    });
+
+    it("keeps the newest-first posts when the recent-activity read fails", async () => {
+      fetchMock.mockResolvedValueOnce(dated([{ id: 1 }])).mockResolvedValueOnce(new Response("oops", { status: 500 }));
+      expect((await fetchFacebookGroupSource(source)).map((p) => p.id)).toEqual(["1"]);
+    });
+
+    it("reads once without alsoRecentActivity", async () => {
+      fetchMock.mockResolvedValueOnce(dated([{ id: 1 }]));
+      await fetchFacebookGroupSource({ ...source, alsoRecentActivity: false });
+      expect(sorts()).toEqual(["CHRONOLOGICAL"]);
+    });
+
+    it("logs posts dropped for having no id", async () => {
+      fetchMock.mockResolvedValueOnce(dated([{ id: 1 }, {}]));
+      await fetchFacebookGroupSource({ ...source, alsoRecentActivity: false });
+      expect(console.warn).toHaveBeenCalledWith("[poll] fb-test: CHRONOLOGICAL dropped 1 posts without an id");
+    });
   });
 
   it("fetches Reddit subreddit search posts and comments", async () => {

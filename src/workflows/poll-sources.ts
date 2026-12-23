@@ -10,16 +10,16 @@ import {
 } from "@/lib/ingest/sources";
 
 /**
- * Polls the enabled sources that are due at this Alberta `hour`, once. The
- * hourly cron starts one run per scheduled hour (see `isPollHour`). Posts are
+ * Polls the enabled sources that are due at this Alberta `hour` (or at half past
+ * it), once. The cron starts one run per scheduled time (see `isPollHour`). Posts are
  * deduped by `(source_id, post_id)`, so an overlap between runs costs nothing
  * extra in AI calls.
  */
-export async function pollSources(hour: number) {
+export async function pollSources(hour: number, halfPast = false) {
   "use workflow";
 
   const summary: Record<string, number> = {};
-  for (const source of SOURCES.filter((s) => shouldPollSource(s, hour))) {
+  for (const source of SOURCES.filter((s) => shouldPollSource(s, hour, halfPast))) {
     // A failing source or post (after its step retries) is logged and
     // skipped, so it can't end the run. Unrecorded posts are tried again
     // on the next poll.
@@ -58,7 +58,7 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
   "use step";
   const { fetchSourcePosts, safePostUrl } = await import("@/lib/ingest/scrapecreators");
   const { shouldParsePost } = await import("@/lib/ingest/prefilter");
-  const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
+  const { isTooOldToRead } = await import("@/lib/lifecycle");
   const { sql } = await import("@/lib/db");
   const db = sql();
 
@@ -72,7 +72,7 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
   let unseen: SocialPost[];
 
   // First run for a source: posts with a readable time are processed (the
-  // 12-hour check drops old ones); posts without one could be old, so they
+  // age check drops old ones); posts without one could be old, so they
   // are recorded as a baseline instead of pinned.
   const [{ n }] = (await db`
     select count(*)::int as n from ingested_posts where source_id = ${source.id}
@@ -112,7 +112,7 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
     const postedAt = post.postedAt ? new Date(post.postedAt) : new Date(now);
     const postUrl = safePostUrl(post.permalink, source.platform);
     let skipOutcome: "stale" | "prefiltered" | null = null;
-    if (now - postedAt.getTime() > VISIBLE_FOR_MS) {
+    if (isTooOldToRead(postedAt, now)) {
       skipOutcome = "stale";
       stale++;
     } else if (!shouldParsePost(post.text, source)) {
@@ -150,7 +150,8 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   const { geocodeInAlberta, snapToRoad } = await import("@/lib/ingest/geocode");
   const { locatePost } = await import("@/lib/ingest/locate-post");
   const { recordSighting } = await import("@/lib/record-sighting");
-  const { VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
+  const { isTooOldToRead, VISIBLE_FOR_MS } = await import("@/lib/lifecycle");
+  const { STATUS_FRESH_FOR_MS } = await import("@/lib/scale-status");
   const { safePostUrl } = await import("@/lib/ingest/scrapecreators");
   const { recordScaleReport } = await import("@/lib/record-scale-report");
   const { getScale, scaleAtSpot, scaleTitle } = await import("@/lib/scales");
@@ -191,8 +192,9 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
   };
 
   // Posts from the last 12 hours load onto the map: red if under 4 hours old,
-  // grey (unconfirmed) after that. Older ones would already be gone, so skip them.
-  if (Date.now() - postedAt.getTime() > VISIBLE_FOR_MS) return save("stale");
+  // grey (unconfirmed) after that. Older ones from today only go in History.
+  const ageMs = Date.now() - postedAt.getTime();
+  if (isTooOldToRead(postedAt)) return save("stale");
   if (!shouldParsePost(post.text, source)) return save("prefiltered");
 
   const parsed = await parsePost(post.text ?? "", sourceContext);
@@ -207,7 +209,8 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
       postUrl,
       reportedAt: postedAt,
     });
-    if (scaleOutcome.status === "recorded" && parsed.scale_status === "open") {
+    // Only alert people while the report still counts as the scale's status.
+    if (scaleOutcome.status === "recorded" && parsed.scale_status === "open" && ageMs < STATUS_FRESH_FOR_MS) {
       await notifyScaleOpenSubscribers({
         id: scale.id,
         title: scaleTitle(scale),
@@ -243,7 +246,7 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
       postUrl,
       reportedAt: postedAt,
     });
-    if (atScaleOutcome.status === "recorded") {
+    if (atScaleOutcome.status === "recorded" && ageMs < STATUS_FRESH_FOR_MS) {
       await notifyScaleOpenSubscribers({
         id: atScale.id,
         title: scaleTitle(atScale),
@@ -268,14 +271,17 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
     source: source.platform,
     confirmedAt: postedAt,
   });
-  await notifySightingSubscribers({
-    id: sightingId,
-    lat: place.lat,
-    lng: place.lng,
-    label: label || null,
-    road: parsed.road,
-    direction: parsed.direction,
-    source: source.platform,
-  }).catch((err) => console.warn(`[poll] ${sourceId}: sighting push failed for ${sightingId}`, err));
+  // Nobody needs an alert for a spot that is already off the map.
+  if (ageMs < VISIBLE_FOR_MS) {
+    await notifySightingSubscribers({
+      id: sightingId,
+      lat: place.lat,
+      lng: place.lng,
+      label: label || null,
+      road: parsed.road,
+      direction: parsed.direction,
+      source: source.platform,
+    }).catch((err) => console.warn(`[poll] ${sourceId}: sighting push failed for ${sightingId}`, err));
+  }
   return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
 }

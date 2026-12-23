@@ -13,6 +13,21 @@
 export const ACTIVE_FOR_MS = 4 * 60 * 60 * 1000;
 export const VISIBLE_FOR_MS = 12 * 60 * 60 * 1000;
 
+/** No post is read this long after it was posted (see `isTooOldToRead`): a day, or 25 h when clocks go back. */
+export const LATE_POST_MAX_MS = 25 * 60 * 60 * 1000;
+
+const albertaDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Edmonton", dateStyle: "short" });
+
+/**
+ * Whether a social post is too old to use. Posts from the last 12 hours go on
+ * the map. Older ones from the same Alberta day are still recorded, so one that
+ * earlier polls missed shows up in History.
+ */
+export function isTooOldToRead(postedAt: Date, now: number = Date.now()): boolean {
+  if (now - postedAt.getTime() < VISIBLE_FOR_MS) return false;
+  return albertaDay.format(postedAt) !== albertaDay.format(now);
+}
+
 export type SightingState = "active" | "unconfirmed" | "gone";
 
 export function sightingState(

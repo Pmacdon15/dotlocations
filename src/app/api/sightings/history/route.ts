@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getHistoricalScaleReports, getHistoricalSightings } from "@/dal/history";
 import { withFallback } from "@/lib/fallback";
 import { MAX_HISTORY_WINDOW_MS } from "@/lib/history";
-import { VISIBLE_FOR_MS } from "@/lib/lifecycle";
+import { LATE_POST_MAX_MS } from "@/lib/lifecycle";
 
 const querySchema = z.object({
   from: z.iso.datetime({ offset: true }),
@@ -55,9 +55,9 @@ export async function GET(request: NextRequest) {
     withFallback("getHistoricalScaleReports", [], () => getHistoricalScaleReports(fromIso, toIso)),
   ]);
 
-  // Windows completely older than the 12-hour lifecycle can never receive new
-  // confirmations or votes, so browsers and CDNs can safely cache them longer.
-  const settledHistory = toMs < Date.now() - VISIBLE_FOR_MS;
+  // Confirmations and votes stop after 12 hours, and a missed post is recorded
+  // at its own time until the end of its day. Older windows can't change, so browsers and CDNs can safely cache them longer.
+  const settledHistory = toMs < Date.now() - LATE_POST_MAX_MS;
   const cacheControl =
     failed || scalesFailed
       ? "no-store"
