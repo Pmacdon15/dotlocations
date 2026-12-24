@@ -63,11 +63,6 @@ export type FacebookGroupSource = SourceBase & {
   platform: "facebook";
   kind: "facebook-group";
   groupUrl: string;
-  /**
-   * Also read the group sorted by recent activity each poll, to catch posts the
-   * newest-first list leaves out. Roughly doubles the source's credits.
-   */
-  alsoRecentActivity?: boolean;
 };
 
 export type RedditSubredditSearchSource = SourceBase & {
@@ -130,7 +125,6 @@ export const MAIN_GROUP: FacebookGroupSource = {
   groupUrl: "https://www.facebook.com/groups/976539117196331/",
   postsPerPoll: 10,
   everyPolls: 1,
-  alsoRecentActivity: true,
   dedicatedSightingsFeed: true,
   enabled: true,
 };

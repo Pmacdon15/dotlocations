@@ -1,7 +1,6 @@
 import "server-only";
 import type {
   BlueskySearchSource,
-  FacebookGroupSource,
   InstagramHashtagSource,
   RedditSubredditSearchSource,
   Source,
@@ -10,6 +9,7 @@ import type {
   TikTokSearchSource,
   XSearchSource,
 } from "@/lib/ingest/sources";
+import { reportStaleFeed } from "@/lib/ingest/stale-feed";
 
 export type SocialPost = {
   id: string;
@@ -189,12 +189,13 @@ async function requestJson<T>(endpoint: string, params: URLSearchParams, apiKey:
 
 /**
  * Fetches recent candidate posts for any configured ingestion source through
- * ScrapeCreators.
+ * ScrapeCreators. `newestKnown` is the time of the newest post already saved
+ * from the source, used to spot an old copy of a Facebook group.
  */
-export async function fetchSourcePosts(source: Source): Promise<SocialPost[]> {
+export async function fetchSourcePosts(source: Source, newestKnown: string | null = null): Promise<SocialPost[]> {
   switch (source.kind) {
     case "facebook-group":
-      return fetchFacebookGroupSource(source);
+      return fetchGroupPosts(source.groupUrl, { maxPosts: source.postsPerPoll, newestKnown, sourceId: source.id });
     case "reddit-subreddit-search":
       return fetchRedditSubredditSearch(source);
     case "x-search":
@@ -210,85 +211,87 @@ export async function fetchSourcePosts(source: Source): Promise<SocialPost[]> {
   }
 }
 
-/**
- * Reads a Facebook group source. The newest-first list sometimes leaves out a
- * post for hours, so sources with `alsoRecentActivity` are read a second time
- * sorted by recent activity and the two lists are merged. The second read is a
- * bonus: if it fails, the newest-first posts are still used.
- */
-export async function fetchFacebookGroupSource(
-  source: Pick<FacebookGroupSource, "id" | "groupUrl" | "postsPerPoll" | "alsoRecentActivity">,
-): Promise<GroupPost[]> {
-  const maxPosts = source.postsPerPoll;
-  const posts = await fetchGroupPosts(source.groupUrl, { maxPosts, logAs: source.id });
-  if (!source.alsoRecentActivity) return posts;
-
-  let active: GroupPost[];
-  try {
-    active = await fetchGroupPosts(source.groupUrl, { maxPosts, sortBy: "RECENT_ACTIVITY", logAs: source.id });
-  } catch (err) {
-    console.warn(`[poll] ${source.id}: reading recent activity failed`, err);
-    return posts;
-  }
-  const seen = new Set(posts.map((p) => p.id));
-  // Old posts resurface here when someone comments, and the poller takes a post
-  // with no time as brand new, so only posts with a readable time are added.
-  const extra = active.filter((p) => p.postedAt && !seen.has(p.id));
-  if (extra.length) {
-    console.info(
-      `[poll] ${source.id}: only in recent activity: ${extra.map((p) => `${p.id} (${p.postedAt})`).join(", ")}`,
-    );
-  }
-  return [...posts, ...extra];
-}
+/** How many more times to ask for a group's first page when it comes back old; each costs a credit. */
+export const STALE_RETRIES = 3;
+const STALE_RETRY_DELAY_MS = 2000;
 
 /**
- * Reads a public Facebook group's posts, newest first by default, through ScrapeCreators. Each
+ * Reads a public Facebook group's newest posts through ScrapeCreators. Each
  * page is about 3 posts and costs 1 credit, so it pages only until it has
  * `maxPosts` posts.
+ *
+ * ScrapeCreators sometimes sends a copy of the group that is days old. Given
+ * `newestKnown` (the time of the newest post already saved), a first page with
+ * nothing that new is asked for again, up to STALE_RETRIES times. If it is
+ * still old it is used anyway, as the newest saved post may have been deleted.
  */
 export async function fetchGroupPosts(
   groupUrl: string,
   {
     maxPosts = 10,
-    sortBy = "CHRONOLOGICAL",
-    logAs,
+    newestKnown = null,
+    sourceId = groupUrl,
   }: {
     maxPosts?: number;
-    sortBy?: "CHRONOLOGICAL" | "RECENT_ACTIVITY";
-    /** Source id to log what came back under, so a missing post can be traced. */
-    logAs?: string;
+    newestKnown?: string | null;
+    /** Names the source in logs and reports. */
+    sourceId?: string;
   } = {},
 ): Promise<GroupPost[]> {
   const apiKey = requireApiKey();
-  const posts: GroupPost[] = [];
-  const seen = new Set<string>();
-  let withoutId = 0;
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_GROUP_PAGES && posts.length < maxPosts; page++) {
-    const params = new URLSearchParams({ url: groupUrl, sort_by: sortBy });
+  const readPage = async (cursor: string | null) => {
+    const params = new URLSearchParams({ url: groupUrl, sort_by: "CHRONOLOGICAL" });
     if (cursor) params.set("cursor", cursor);
-
     const body = await requestJson<FacebookApiResponse>(ENDPOINTS.facebookGroupPosts, params, apiKey);
-    for (const post of (body.posts ?? []).map(toGroupPost)) {
-      if (!post) withoutId++;
-      else if (!seen.has(post.id)) {
-        seen.add(post.id);
-        posts.push(post);
-      }
+    const raw = body.posts ?? [];
+    const posts = raw.map(toGroupPost).filter((p) => p !== null);
+    if (posts.length < raw.length) {
+      console.warn(`[poll] ${sourceId}: dropped ${raw.length - posts.length} posts without an id`);
     }
-    if (!body.cursor || body.cursor === cursor) break;
-    cursor = body.cursor;
-  }
-  if (logAs) {
-    const newest = posts.reduce<string | null>(
-      (max, p) => (p.postedAt && (!max || p.postedAt > max) ? p.postedAt : max),
-      null,
+    return { posts, cursor: body.cursor ?? null };
+  };
+
+  let page = await readPage(null);
+  for (let retry = 1; retry <= STALE_RETRIES && isOldCopy(page.posts, newestKnown); retry++) {
+    console.warn(
+      `[poll] ${sourceId}: old copy (newest ${newestPostedAt(page.posts) ?? "none"}, already have ${newestKnown}), retry ${retry}`,
     );
-    console.info(`[poll] ${logAs}: ${sortBy} returned ${posts.length} posts, newest ${newest ?? "unknown"}`);
-    if (withoutId) console.warn(`[poll] ${logAs}: ${sortBy} dropped ${withoutId} posts without an id`);
+    await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_DELAY_MS));
+    try {
+      page = await readPage(null);
+    } catch (err) {
+      // The copy in hand is still usable; an error here must not lose it.
+      console.warn(`[poll] ${sourceId}: retry ${retry} failed`, err);
+    }
   }
-  return posts.slice(0, maxPosts);
+  if (newestKnown && isOldCopy(page.posts, newestKnown)) {
+    await reportStaleFeed(sourceId, newestPostedAt(page.posts), newestKnown);
+  }
+
+  const posts = new Map<string, GroupPost>();
+  let cursor: string | null = null;
+  for (let read = 1; ; read++) {
+    for (const post of page.posts) if (!posts.has(post.id)) posts.set(post.id, post);
+    if (posts.size >= maxPosts || read >= MAX_GROUP_PAGES || !page.cursor || page.cursor === cursor) break;
+    cursor = page.cursor;
+    page = await readPage(cursor);
+  }
+  const all = [...posts.values()];
+  console.info(`[poll] ${sourceId}: read ${all.length} posts, newest ${newestPostedAt(all) ?? "unknown"}`);
+  return all.slice(0, maxPosts);
+}
+
+/** The latest post time in `posts`, or null when none has one. */
+function newestPostedAt(posts: GroupPost[]): string | null {
+  return posts.reduce<string | null>((max, p) => (p.postedAt && (!max || p.postedAt > max) ? p.postedAt : max), null);
+}
+
+/** Whether a first page has nothing as new as `newestKnown`. Posts with no readable times can't be judged. */
+function isOldCopy(posts: GroupPost[], newestKnown: string | null): boolean {
+  if (!newestKnown) return false;
+  if (posts.length === 0) return true;
+  const newest = newestPostedAt(posts);
+  return newest !== null && newest < newestKnown;
 }
 
 export async function fetchRedditSubredditSearch(

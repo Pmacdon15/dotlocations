@@ -62,7 +62,10 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
   const { sql } = await import("@/lib/db");
   const db = sql();
 
-  const posts = await fetchSourcePosts(source);
+  const [{ n, newest }] = (await db`
+    select count(*)::int as n, max(posted_at) as newest from ingested_posts where source_id = ${source.id}
+  `) as { n: number; newest: string | Date | null }[];
+  const posts = await fetchSourcePosts(source, newest ? new Date(newest).toISOString() : null);
   if (posts.length === 0) {
     console.warn(`[poll] ${source.id}: ScrapeCreators returned no posts`);
     return { candidates: [], baselined: 0, stale: 0, prefiltered: 0 };
@@ -74,9 +77,6 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
   // First run for a source: posts with a readable time are processed (the
   // age check drops old ones); posts without one could be old, so they
   // are recorded as a baseline instead of pinned.
-  const [{ n }] = (await db`
-    select count(*)::int as n from ingested_posts where source_id = ${source.id}
-  `) as { n: number }[];
   if (n === 0) {
     for (const p of posts.filter((p) => !p.postedAt)) {
       const postUrl = safePostUrl(p.permalink, source.platform);
