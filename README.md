@@ -166,8 +166,8 @@ Alberta-time schedule (`America/Edmonton`, so it follows Alberta's UTC offset th
 sources in `src/lib/ingest/sources.ts` that are due. In the daytime each source keeps its cadence (`everyPolls`:
 every half hour for primary Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads;
 every 4 h for TikTok); the night polls read every enabled source. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
-so nothing is parsed twice. The main Facebook group is also read sorted by recent activity, because its
-newest-first list sometimes leaves posts out. A post missed by earlier polls is still used: within 12 hours it goes on
+so nothing is parsed twice. ScrapeCreators sometimes returns a days-old copy of a Facebook group: when
+nothing in it is as new as the newest post already saved, it is asked for again up to 3 times, then reported to Sentry. A post missed by earlier polls is still used: within 12 hours it goes on
 the map, and later the same Alberta day it is added to History without an alert. Whenever a scan pins a sighting or detects an open weigh scale (or a visitor
 submits one manually), everyone with an enabled push subscription whose radius covers that location receives
 a Web Push alert (deduped via `push_deliveries`).

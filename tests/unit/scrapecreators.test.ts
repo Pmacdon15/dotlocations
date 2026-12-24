@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const reportStaleFeed = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ingest/stale-feed", () => ({ reportStaleFeed }));
+
 import {
   extractGoogleSnippetDate,
   fetchBlueskySearchPosts,
-  fetchFacebookGroupSource,
   fetchGroupPosts,
   fetchInstagramHashtagPosts,
   fetchRedditSubredditSearch,
@@ -10,6 +13,7 @@ import {
   fetchThreadsSearchPosts,
   fetchTikTokSearchPosts,
   fetchXSearchPosts,
+  STALE_RETRIES,
   safeFacebookUrl,
   safePostUrl,
   toBlueskyPost,
@@ -252,49 +256,74 @@ describe("ScrapeCreators HTTP fetchers", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  describe("fetchFacebookGroupSource", () => {
-    const source = { id: "fb-test", groupUrl: GROUP, postsPerPoll: 3, alsoRecentActivity: true };
-    const dated = (posts: { id?: number; publishTime?: number }[]) =>
-      new Response(JSON.stringify({ success: true, posts, cursor: null }));
-    const sorts = () => fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("sort_by"));
+  describe("old copies of a group", () => {
+    const OLD = 1797800000;
+    const NEW = 1798040000;
+    const newestKnown = new Date(NEW * 1000).toISOString();
+    const dated = (posts: { id?: number; publishTime?: number }[], cursor: string | null = null) =>
+      new Response(JSON.stringify({ success: true, posts, cursor }));
+    const read = async (known: string | null = newestKnown) => {
+      const result = fetchGroupPosts(GROUP, { maxPosts: 3, newestKnown: known, sourceId: "fb-test" });
+      await vi.runAllTimersAsync();
+      return (await result).map((p) => p.id);
+    };
 
     beforeEach(() => {
+      vi.useFakeTimers();
+      reportStaleFeed.mockReset();
       vi.spyOn(console, "info").mockImplementation(() => {});
       vi.spyOn(console, "warn").mockImplementation(() => {});
     });
     afterEach(() => {
+      vi.useRealTimers();
       vi.restoreAllMocks();
     });
 
-    it("adds posts that only show up under recent activity, past postsPerPoll", async () => {
+    it("asks again until the list is current, then pages on from it", async () => {
       fetchMock
-        .mockResolvedValueOnce(dated([1, 2, 3].map((id) => ({ id, publishTime: 1798000000 }))))
-        .mockResolvedValueOnce(dated([3, 4].map((id) => ({ id, publishTime: 1798050000 }))));
-      const posts = await fetchFacebookGroupSource(source);
-      expect(posts.map((p) => p.id)).toEqual(["1", "2", "3", "4"]);
-      expect(sorts()).toEqual(["CHRONOLOGICAL", "RECENT_ACTIVITY"]);
+        .mockResolvedValueOnce(dated([{ id: 1, publishTime: OLD }], "old-cursor"))
+        .mockResolvedValueOnce(dated([]))
+        .mockResolvedValueOnce(dated([{ id: 9, publishTime: NEW }], "new-cursor"))
+        .mockResolvedValueOnce(dated([{ id: 8, publishTime: OLD }]));
+      expect(await read()).toEqual(["9", "8"]);
+      const cursors = fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("cursor"));
+      expect(cursors).toEqual([null, null, null, "new-cursor"]);
+      expect(reportStaleFeed).not.toHaveBeenCalled();
     });
 
-    it("skips recent-activity posts with no time, which could be old", async () => {
-      fetchMock.mockResolvedValueOnce(dated([{ id: 1 }])).mockResolvedValueOnce(dated([{ id: 2 }]));
-      expect((await fetchFacebookGroupSource(source)).map((p) => p.id)).toEqual(["1"]);
+    it("reports a list that stays old and still uses it", async () => {
+      fetchMock.mockImplementation(async () => dated([{ id: 1, publishTime: OLD }]));
+      expect(await read()).toEqual(["1"]);
+      expect(fetchMock).toHaveBeenCalledTimes(1 + STALE_RETRIES);
+      expect(reportStaleFeed).toHaveBeenCalledExactlyOnceWith(
+        "fb-test",
+        new Date(OLD * 1000).toISOString(),
+        newestKnown,
+      );
     });
 
-    it("keeps the newest-first posts when the recent-activity read fails", async () => {
-      fetchMock.mockResolvedValueOnce(dated([{ id: 1 }])).mockResolvedValueOnce(new Response("oops", { status: 500 }));
-      expect((await fetchFacebookGroupSource(source)).map((p) => p.id)).toEqual(["1"]);
+    it("keeps the first list when a retry errors", async () => {
+      fetchMock
+        .mockResolvedValueOnce(dated([{ id: 1, publishTime: OLD }]))
+        .mockImplementation(async () => new Response("oops", { status: 500 }));
+      expect(await read()).toEqual(["1"]);
     });
 
-    it("reads once without alsoRecentActivity", async () => {
+    it("reads once when the list is current, undated, or nothing is saved yet", async () => {
+      fetchMock.mockResolvedValueOnce(dated([{ id: 1, publishTime: NEW }]));
+      await read();
       fetchMock.mockResolvedValueOnce(dated([{ id: 1 }]));
-      await fetchFacebookGroupSource({ ...source, alsoRecentActivity: false });
-      expect(sorts()).toEqual(["CHRONOLOGICAL"]);
+      await read();
+      fetchMock.mockResolvedValueOnce(dated([{ id: 1, publishTime: OLD }]));
+      await read(null);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(reportStaleFeed).not.toHaveBeenCalled();
     });
 
     it("logs posts dropped for having no id", async () => {
       fetchMock.mockResolvedValueOnce(dated([{ id: 1 }, {}]));
-      await fetchFacebookGroupSource({ ...source, alsoRecentActivity: false });
-      expect(console.warn).toHaveBeenCalledWith("[poll] fb-test: CHRONOLOGICAL dropped 1 posts without an id");
+      await read();
+      expect(console.warn).toHaveBeenCalledWith("[poll] fb-test: dropped 1 posts without an id");
     });
   });
 

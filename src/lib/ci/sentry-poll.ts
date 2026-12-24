@@ -19,7 +19,8 @@
 import { formatContext, type SentryEvent, type SentryFetch, type SentryIssue } from "./sentry-issue-context";
 import type { GitHubFetch } from "./sentry-issue-status";
 
-const QUERY = encodeURIComponent("is:unresolved issue.category:error firstSeen:-24h");
+// Old copies of a feed from ScrapeCreators (src/lib/ingest/stale-feed.ts) aren't a bug Claude can fix here.
+const QUERY = encodeURIComponent("is:unresolved issue.category:error firstSeen:-24h !stale_feed:true");
 const LOOKBACK_MS = 48 * 60 * 60 * 1000;
 /** GitHub caps an issue title at 256 characters. */
 const MAX_TITLE = 256;

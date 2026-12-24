@@ -7,7 +7,7 @@ const ORG = "pat-mac";
 const PROJECT = "dotlocations";
 const REPO = "Pmacdon15/dotlocations";
 const NOW = new Date("2026-12-09T12:00:00Z");
-const LIST = `/projects/${ORG}/${PROJECT}/issues/?query=is%3Aunresolved%20issue.category%3Aerror%20firstSeen%3A-24h&environment=production&limit=25`;
+const LIST = `/projects/${ORG}/${PROJECT}/issues/?query=is%3Aunresolved%20issue.category%3Aerror%20firstSeen%3A-24h%20!stale_feed%3Atrue&environment=production&limit=25`;
 const EXISTING = `/repos/${REPO}/issues?state=all&since=2026-12-07T12:00:00.000Z&per_page=100`;
 
 const issue = (id: string, over: Partial<SentryIssue> = {}): SentryIssue => ({
