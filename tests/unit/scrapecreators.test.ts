@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const reportStaleFeed = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/ingest/stale-feed", () => ({ reportStaleFeed }));
+const recordFeedCheck = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ingest/stale-feed", () => ({ recordFeedCheck }));
 
 import {
   extractGoogleSnippetDate,
@@ -14,6 +14,7 @@ import {
   fetchTikTokSearchPosts,
   fetchXSearchPosts,
   STALE_RETRIES,
+  STALE_RETRY_DELAYS_MS,
   safeFacebookUrl,
   safePostUrl,
   toBlueskyPost,
@@ -270,7 +271,7 @@ describe("ScrapeCreators HTTP fetchers", () => {
 
     beforeEach(() => {
       vi.useFakeTimers();
-      reportStaleFeed.mockReset();
+      recordFeedCheck.mockReset();
       vi.spyOn(console, "info").mockImplementation(() => {});
       vi.spyOn(console, "warn").mockImplementation(() => {});
     });
@@ -288,18 +289,58 @@ describe("ScrapeCreators HTTP fetchers", () => {
       expect(await read()).toEqual(["9", "8"]);
       const cursors = fetchMock.mock.calls.map(([url]) => new URL(url).searchParams.get("cursor"));
       expect(cursors).toEqual([null, null, null, "new-cursor"]);
-      expect(reportStaleFeed).not.toHaveBeenCalled();
+      expect(recordFeedCheck).toHaveBeenCalledExactlyOnceWith("fb-test", {
+        old: false,
+        newest: new Date(NEW * 1000).toISOString(),
+        newestKnown,
+      });
     });
 
-    it("reports a list that stays old and still uses it", async () => {
+    it("waits longer before each retry", async () => {
       fetchMock.mockImplementation(async () => dated([{ id: 1, publishTime: OLD }]));
-      expect(await read()).toEqual(["1"]);
-      expect(fetchMock).toHaveBeenCalledTimes(1 + STALE_RETRIES);
-      expect(reportStaleFeed).toHaveBeenCalledExactlyOnceWith(
-        "fb-test",
-        new Date(OLD * 1000).toISOString(),
+      const result = fetchGroupPosts(GROUP, { maxPosts: 3, newestKnown, sourceId: "fb-test" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      for (const [i, delay] of STALE_RETRY_DELAYS_MS.entries()) {
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        expect(fetchMock).toHaveBeenCalledTimes(1 + i);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fetchMock).toHaveBeenCalledTimes(2 + i);
+      }
+      await result;
+      expect(STALE_RETRY_DELAYS_MS).toHaveLength(STALE_RETRIES);
+    });
+
+    it("keeps the newest of several old reads and records it as old", async () => {
+      const LESS_OLD = OLD + 3600;
+      fetchMock
+        .mockResolvedValueOnce(dated([{ id: 1, publishTime: OLD }]))
+        .mockResolvedValueOnce(dated([{ id: 2, publishTime: LESS_OLD }], "c2"))
+        .mockResolvedValueOnce(dated([{ id: 3, publishTime: OLD }]))
+        .mockResolvedValueOnce(dated([]))
+        .mockResolvedValueOnce(dated([{ id: 4, publishTime: OLD }]));
+      expect(await read()).toEqual(["2", "4"]);
+      expect(fetchMock).toHaveBeenCalledTimes(2 + STALE_RETRIES);
+      expect(recordFeedCheck).toHaveBeenCalledExactlyOnceWith("fb-test", {
+        old: true,
+        newest: new Date(LESS_OLD * 1000).toISOString(),
         newestKnown,
-      );
+      });
+    });
+
+    it("records a list that stays empty as old", async () => {
+      fetchMock.mockImplementation(async () => dated([]));
+      expect(await read()).toEqual([]);
+      expect(fetchMock).toHaveBeenCalledTimes(1 + STALE_RETRIES);
+      expect(recordFeedCheck).toHaveBeenCalledExactlyOnceWith("fb-test", { old: true, newest: null, newestKnown });
+    });
+
+    it("prefers any posts over an empty first read", async () => {
+      fetchMock
+        .mockResolvedValueOnce(dated([]))
+        .mockResolvedValueOnce(dated([{ id: 5 }]))
+        .mockImplementation(async () => dated([]));
+      expect(await read()).toEqual(["5"]);
     });
 
     it("keeps the first list when a retry errors", async () => {
@@ -317,7 +358,12 @@ describe("ScrapeCreators HTTP fetchers", () => {
       fetchMock.mockResolvedValueOnce(dated([{ id: 1, publishTime: OLD }]));
       await read(null);
       expect(fetchMock).toHaveBeenCalledTimes(3);
-      expect(reportStaleFeed).not.toHaveBeenCalled();
+      // Only the dated, current list says anything about the feed.
+      expect(recordFeedCheck).toHaveBeenCalledExactlyOnceWith("fb-test", {
+        old: false,
+        newest: newestKnown,
+        newestKnown,
+      });
     });
 
     it("logs posts dropped for having no id", async () => {
