@@ -9,7 +9,7 @@ import type {
   TikTokSearchSource,
   XSearchSource,
 } from "@/lib/ingest/sources";
-import { reportStaleFeed } from "@/lib/ingest/stale-feed";
+import { recordFeedCheck } from "@/lib/ingest/stale-feed";
 
 export type SocialPost = {
   id: string;
@@ -213,17 +213,25 @@ export async function fetchSourcePosts(source: Source, newestKnown: string | nul
 
 /** How many more times to ask for a group's first page when it comes back old; each costs a credit. */
 export const STALE_RETRIES = 3;
-const STALE_RETRY_DELAY_MS = 2000;
+/**
+ * Waits before each retry. Facebook's logged-out view hands out different
+ * copies of a group on separate reads, and reads close together tend to get
+ * the same one, so the gaps grow.
+ */
+export const STALE_RETRY_DELAYS_MS = [3000, 8000, 15000] as const;
 
 /**
  * Reads a public Facebook group's newest posts through ScrapeCreators. Each
  * page is about 3 posts and costs 1 credit, so it pages only until it has
  * `maxPosts` posts.
  *
- * ScrapeCreators sometimes sends a copy of the group that is days old. Given
- * `newestKnown` (the time of the newest post already saved), a first page with
- * nothing that new is asked for again, up to STALE_RETRIES times. If it is
- * still old it is used anyway, as the newest saved post may have been deleted.
+ * Facebook's logged-out view of a group sometimes serves a copy that is days
+ * old (ScrapeCreators can't prevent it). Given `newestKnown` (the time of the
+ * newest post already saved), a first page with nothing that new is asked for
+ * again, up to STALE_RETRIES times, and the newest of the reads is used. If
+ * every read is old the newest one is still used, as the newest saved post
+ * may have been deleted. Whether the source came back current is recorded, so
+ * Sentry hears about it only once it has stayed old for hours.
  */
 export async function fetchGroupPosts(
   groupUrl: string,
@@ -256,16 +264,21 @@ export async function fetchGroupPosts(
     console.warn(
       `[poll] ${sourceId}: old copy (newest ${newestPostedAt(page.posts) ?? "none"}, already have ${newestKnown}), retry ${retry}`,
     );
-    await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_DELAY_MS));
+    await new Promise((resolve) => setTimeout(resolve, STALE_RETRY_DELAYS_MS[retry - 1] ?? 0));
     try {
-      page = await readPage(null);
+      const again = await readPage(null);
+      if (isNewerPage(again.posts, page.posts)) page = again;
     } catch (err) {
       // The copy in hand is still usable; an error here must not lose it.
       console.warn(`[poll] ${sourceId}: retry ${retry} failed`, err);
     }
   }
-  if (newestKnown && isOldCopy(page.posts, newestKnown)) {
-    await reportStaleFeed(sourceId, newestPostedAt(page.posts), newestKnown);
+  if (newestKnown) {
+    const newest = newestPostedAt(page.posts);
+    // A page of undated posts can't be judged either way.
+    if (page.posts.length === 0 || newest !== null) {
+      await recordFeedCheck(sourceId, { old: isOldCopy(page.posts, newestKnown), newest, newestKnown });
+    }
   }
 
   const posts = new Map<string, GroupPost>();
@@ -284,6 +297,14 @@ export async function fetchGroupPosts(
 /** The latest post time in `posts`, or null when none has one. */
 function newestPostedAt(posts: GroupPost[]): string | null {
   return posts.reduce<string | null>((max, p) => (p.postedAt && (!max || p.postedAt > max) ? p.postedAt : max), null);
+}
+
+/** Whether page `a` has newer posts than page `b`; a page with posts beats an empty one. */
+function isNewerPage(a: GroupPost[], b: GroupPost[]): boolean {
+  if (b.length === 0) return a.length > 0;
+  const newestA = newestPostedAt(a);
+  const newestB = newestPostedAt(b);
+  return newestA !== null && (newestB === null || newestA > newestB);
 }
 
 /** Whether a first page has nothing as new as `newestKnown`. Posts with no readable times can't be judged. */

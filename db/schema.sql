@@ -44,6 +44,16 @@ CREATE TABLE ingested_posts (
 );
 CREATE INDEX ingested_posts_posted_at_idx ON ingested_posts (posted_at);
 
+-- A source that keeps coming back as an old copy; Sentry hears about it only
+-- after hours (src/lib/ingest/stale-feed.ts). A current read deletes the row.
+CREATE TABLE feed_staleness (
+  source_id text PRIMARY KEY,
+  stale_since timestamptz NOT NULL DEFAULT now(),
+  stale_polls integer NOT NULL DEFAULT 1,
+  last_newest timestamptz,
+  newest_known timestamptz
+);
+
 CREATE TABLE sighting_moves (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   sighting_id uuid NOT NULL REFERENCES sightings(id) ON DELETE CASCADE,
