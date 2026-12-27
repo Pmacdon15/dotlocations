@@ -191,12 +191,13 @@ bun run migrate          # apply db/migrations/*.sql manually
 bun run build            # production build
 ```
 
-CI (`.github/workflows/ci.yml`) runs Biome, ESLint, a dependency audit, the type
+CI (`.github/workflows/ci.yml`) runs ESLint, a dependency audit, the type
 check, a static-shell check (`next build`, no page fully dynamic, pages and layouts
 never `async` or awaiting at the top), unit and integration tests and a merged coverage report as parallel jobs on
-every PR. Biome's safe fixes are committed back to the PR branch automatically; set
-an `AUTOFIX_TOKEN` secret (fine-grained PAT, contents read/write) so the checks
-re-run on that fix commit.
+every PR. Biome runs in `.github/workflows/biome.yml`: it applies its fixes
+(`biome check --write --unsafe`), commits them to the PR branch through the GitHub API
+so the commit is signed and shows Verified, then re-runs both workflows on that commit.
+Anything it can't fix, warnings included, fails the `Biome` check.
 
 ## Error pipeline
 
