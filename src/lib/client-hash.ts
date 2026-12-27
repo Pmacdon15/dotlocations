@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import {headers} from 'next/headers'
+import { headers } from "next/headers";
 
 /**
  * A one-way hash of the reporter's IP, used only for rate limiting. The raw IP
