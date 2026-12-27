@@ -197,7 +197,7 @@ never `async` or awaiting at the top), unit and integration tests and a merged c
 every PR. Biome runs in `.github/workflows/biome.yml`: it applies its fixes
 (`biome check --write --unsafe`), commits them to the PR branch through the GitHub API
 so the commit is signed and shows Verified, then re-runs both workflows on that commit.
-Anything it can't fix, warnings included, fails the `Biome` check.
+Anything it can't fix, warnings included, fails the `Biome fixes` check.
 
 ## Error pipeline
 

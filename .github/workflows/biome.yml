@@ -24,9 +24,10 @@ concurrency:
   group: biome-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# The job names are the required checks in the main ruleset, so keep them as they are.
 jobs:
   biome:
-    name: Biome
+    name: Biome fixes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -86,7 +87,7 @@ jobs:
         run: bunx biome ci --reporter=github --error-on-warnings .
 
   commit:
-    name: Commit Biome fixes
+    name: Push Biome fixes
     needs: biome
     # Always runs (so it reports a result instead of showing as skipped),
     # including when unfixable problems fail the Check step. With nothing to
