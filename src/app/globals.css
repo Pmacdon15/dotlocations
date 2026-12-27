@@ -195,6 +195,7 @@ details.social-sources:not([open])::details-content {
 /* Hide Google's white focus box that a clicked/tapped map marker keeps. */
 gmp-advanced-marker:focus,
 gmp-advanced-marker:focus-visible {
+  /* biome-ignore lint/complexity/noImportantStyles: Google's marker styles win over a plain outline rule. */
   outline: none !important;
 }
 
