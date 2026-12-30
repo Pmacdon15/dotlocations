@@ -530,14 +530,14 @@ export function isAcceptedScaleReport(
 
 /**
  * Polling follows Alberta time (whatever UTC offset the runtime's tzdata gives): every
- * half hour from 6 am to 6 pm, then every 4 hours overnight (10 pm and 2 am).
- * The cron in `vercel.json` fires every half hour and skips the times that
+ * hour from 4 am to 8 pm, then every 2 hours overnight (10 pm, midnight and 2 am).
+ * The cron in `vercel.json` fires at the top of every hour and skips the times that
  * aren't on this schedule.
  */
 export const POLL_TIME_ZONE = "America/Edmonton";
-const DAY_FIRST_HOUR = 6;
-const DAY_LAST_HOUR = 18;
-const NIGHT_POLL_HOURS = [22, 2];
+const DAY_FIRST_HOUR = 4;
+const DAY_LAST_HOUR = 20;
+const NIGHT_EVERY_HOURS = 2;
 
 /** The hour (0–23) in Alberta at `date`. */
 export function albertaHour(date: Date): number {
@@ -547,31 +547,28 @@ export function albertaHour(date: Date): number {
   return Number(hour) % 24;
 }
 
-/** True for daytime hours (6 am–6 pm, Alberta time), when polls are half-hourly. */
+/** True for daytime hours (4 am–8 pm, Alberta time), when polls are hourly. */
 export function isDaytimeHour(hour: number): boolean {
   return hour >= DAY_FIRST_HOUR && hour <= DAY_LAST_HOUR;
 }
 
 /**
- * True when a poll runs at this Alberta hour: every daytime hour, plus 10 pm
- * and 2 am. With `halfPast`, whether one runs at half past it: 6:30 am–5:30 pm.
+ * True when a poll runs at this Alberta hour: every daytime hour, plus every
+ * 2 hours overnight (10 pm, midnight and 2 am).
  */
-export function isPollHour(hour: number, halfPast = false): boolean {
-  if (halfPast) return isDaytimeHour(hour) && hour < DAY_LAST_HOUR;
-  return isDaytimeHour(hour) || NIGHT_POLL_HOURS.includes(hour);
+export function isPollHour(hour: number): boolean {
+  return isDaytimeHour(hour) || hour % NIGHT_EVERY_HOURS === 0;
 }
 
 /**
- * True when `source` should be polled at this Alberta hour. In the daytime each
- * source keeps its `everyPolls` cadence (every half hour, every 2 h, every 4 h);
- * only top-priority sources (`everyPolls` 1) are read at half past. Night polls
- * are already 4 hours apart, so every enabled source is polled then.
+ * True when `source` should be polled at this Alberta hour. Each source keeps
+ * its `everyPolls` cadence on the hourly clock (every hour, every 2 h, every
+ * 4 h), so overnight, when polls are 2 hours apart, the hourly and 2-hourly
+ * sources are read at every poll and the 4-hourly ones at midnight.
  */
-export function shouldPollSource(source: Source, hour: number, halfPast = false): boolean {
-  if (!source.enabled || !isPollHour(hour, halfPast)) return false;
-  if (!isDaytimeHour(hour)) return true;
+export function shouldPollSource(source: Source, hour: number): boolean {
+  if (!source.enabled || !isPollHour(hour)) return false;
   const interval = Math.max(1, Math.floor(source.everyPolls ?? 1));
-  if (halfPast) return interval === 1;
   return hour % interval === 0;
 }
 
