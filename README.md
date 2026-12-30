@@ -160,12 +160,12 @@ Used to read recent public posts across Facebook groups, Reddit, X, Instagram, T
 
 ## Polling
 
-`vercel.json` calls `/api/cron/poll` every half hour (crons this frequent need the Vercel Pro plan). The route polls on an
-Alberta-time schedule (`America/Edmonton`, so it follows Alberta's UTC offset through the year): every half hour from 6 am to 6 pm, then at
-10 pm and 2 am; other times return without polling. Each poll starts `pollSources`, which reads the enabled
-sources in `src/lib/ingest/sources.ts` that are due. In the daytime each source keeps its cadence (`everyPolls`:
-every half hour for primary Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads;
-every 4 h for TikTok); the night polls read every enabled source. Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
+`vercel.json` calls `/api/cron/poll` at the top of every hour. The route polls on an
+Alberta-time schedule (`America/Edmonton`, so it follows Alberta's UTC offset through the year): every hour from 4 am to 8 pm, then
+every 2 hours overnight (10 pm, midnight and 2 am); other times return without polling. Each poll starts `pollSources`, which reads the enabled
+sources in `src/lib/ingest/sources.ts` that are due. Each source keeps its cadence (`everyPolls`) on the hourly clock:
+every poll for primary Facebook, Reddit, and X; every 2 h for lower-signal Facebook Q&A, Instagram, and Threads;
+every 4 h for TikTok (midnight, 4 am, 8 am, noon, 4 pm, 8 pm). Posts are deduped by `(source_id, post_id)` in `ingested_posts`,
 so nothing is parsed twice. Facebook's logged-out view sometimes serves a days-old copy of a group (ScrapeCreators can't prevent it): when
 nothing in it is as new as the newest post already saved, it is asked for again up to 3 times (after 3, 8 and 15 seconds) and the
 newest read is used. Sentry hears about it only once a source has come back old for 3 hours and at least 4 polls in a row

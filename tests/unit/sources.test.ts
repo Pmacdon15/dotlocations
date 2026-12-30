@@ -47,19 +47,10 @@ describe("shouldPollSource", () => {
   const polledAt = (source: Source) =>
     Array.from({ length: 24 }, (_, h) => h).filter((h) => shouldPollSource(source, h));
 
-  it("keeps each source's daytime cadence and polls every source at 10 pm and 2 am", () => {
-    expect(polledAt(hourly)).toEqual([2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22]);
-    expect(polledAt(everyTwo)).toEqual([2, 6, 8, 10, 12, 14, 16, 18, 22]);
-    expect(polledAt(everyFour)).toEqual([2, 8, 12, 16, 22]);
-  });
-
-  it("polls only the top-priority sources at half past", () => {
-    const daytime = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
-    const halfPastAt = (source: Source) =>
-      Array.from({ length: 24 }, (_, h) => h).filter((h) => shouldPollSource(source, h, true));
-    expect(halfPastAt(hourly)).toEqual(daytime);
-    expect(halfPastAt(everyTwo)).toEqual([]);
-    expect(halfPastAt(everyFour)).toEqual([]);
+  it("keeps each source's cadence on the hourly clock, overnight too", () => {
+    expect(polledAt(hourly)).toEqual([0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22]);
+    expect(polledAt(everyTwo)).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22]);
+    expect(polledAt(everyFour)).toEqual([0, 4, 8, 12, 16, 20]);
   });
 
   it("never polls a disabled source", () => {
@@ -74,9 +65,9 @@ describe("Alberta poll schedule", () => {
     expect(albertaHour(new Date("2026-07-10T06:00:00Z"))).toBe(0);
   });
 
-  it("polls hourly 6 am–6 pm and at 10 pm and 2 am", () => {
+  it("polls hourly 4 am–8 pm and every 2 hours overnight", () => {
     expect(Array.from({ length: 24 }, (_, h) => h).filter((h) => isPollHour(h))).toEqual([
-      2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22,
+      0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22,
     ]);
   });
 });

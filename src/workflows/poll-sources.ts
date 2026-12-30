@@ -10,16 +10,15 @@ import {
 } from "@/lib/ingest/sources";
 
 /**
- * Polls the enabled sources that are due at this Alberta `hour` (or at half past
- * it), once. The cron starts one run per scheduled time (see `isPollHour`). Posts are
+ * Polls the enabled sources that are due at this Alberta `hour`, once. The cron starts one run per scheduled time (see `isPollHour`). Posts are
  * deduped by `(source_id, post_id)`, so an overlap between runs costs nothing
  * extra in AI calls.
  */
-export async function pollSources(hour: number, halfPast = false) {
+export async function pollSources(hour: number) {
   "use workflow";
 
   const summary: Record<string, number> = {};
-  for (const source of SOURCES.filter((s) => shouldPollSource(s, hour, halfPast))) {
+  for (const source of SOURCES.filter((s) => shouldPollSource(s, hour))) {
     // A failing source or post (after its step retries) is logged and
     // skipped, so it can't end the run. Unrecorded posts are tried again
     // on the next poll.
