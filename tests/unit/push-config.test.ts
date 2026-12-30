@@ -4,6 +4,7 @@ import {
   buildSightingNotificationPayload,
   clampPushRadiusKm,
   DEFAULT_PUSH_RADIUS_KM,
+  isKnownPushService,
   isValidPushEndpoint,
   isWithinRadiusKm,
   MAX_PUSH_RADIUS_KM,
@@ -37,6 +38,25 @@ describe("push-config", () => {
       expect(isValidPushEndpoint("https://[::1]/push")).toBe(false);
       expect(isValidPushEndpoint("https://user:pass@fcm.googleapis.com/send")).toBe(false);
       expect(isValidPushEndpoint("not-a-url")).toBe(false);
+    });
+  });
+
+  describe("isKnownPushService", () => {
+    it("accepts endpoints on the browser push services", () => {
+      expect(isKnownPushService("https://fcm.googleapis.com/fcm/send/abc123")).toBe(true);
+      expect(isKnownPushService("https://android.googleapis.com/gcm/send/abc123")).toBe(true);
+      expect(isKnownPushService("https://updates.push.services.mozilla.com/wpush/v2/token")).toBe(true);
+      expect(isKnownPushService("https://web.push.apple.com/QAbc123")).toBe(true);
+      expect(isKnownPushService("https://wns2-bl2p.notify.windows.com/w/?token=abc")).toBe(true);
+    });
+
+    it("rejects endpoints on any other host", () => {
+      expect(isKnownPushService("https://example.com/push")).toBe(false);
+      expect(isKnownPushService("https://fcm.googleapis.com.example.com/fcm/send/abc")).toBe(false);
+      expect(isKnownPushService("https://evilpush.apple.com.example.net/abc")).toBe(false);
+      expect(isKnownPushService("https://notpush.services.mozilla.com.evil.io/x")).toBe(false);
+      expect(isKnownPushService("http://fcm.googleapis.com/fcm/send/abc")).toBe(false);
+      expect(isKnownPushService("not-a-url")).toBe(false);
     });
   });
 

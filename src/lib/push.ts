@@ -5,6 +5,7 @@ import {
   buildScaleOpenNotificationPayload,
   buildSightingNotificationPayload,
   clampPushRadiusKm,
+  isKnownPushService,
   isValidPushEndpoint,
   type PushPayload,
   type PushSubscriptionSummary,
@@ -97,7 +98,7 @@ export async function upsertPushSubscription(input: {
   userId?: string | null;
   clientHash?: string | null;
 }): Promise<PushSubscriptionSummary> {
-  if (!isValidPushEndpoint(input.endpoint)) {
+  if (!isKnownPushService(input.endpoint)) {
     throw new Error("Invalid push subscription endpoint");
   }
   const db = sql();
@@ -192,10 +193,12 @@ export async function findSubscribersInRadius(
 }
 
 async function deliverBatch(
-  subscribers: SubscriptionRow[],
+  candidates: SubscriptionRow[],
   eventKey: string,
   makePayload: (sub: SubscriptionRow) => PushPayload,
 ): Promise<PushFanoutResult> {
+  // Rows saved before endpoints had to be on a known push service are skipped.
+  const subscribers = candidates.filter((sub) => isKnownPushService(sub.endpoint));
   const result: PushFanoutResult = { matched: subscribers.length, sent: 0, removed: 0, failed: 0 };
   if (subscribers.length === 0) return result;
 
@@ -288,7 +291,7 @@ export async function sendTestPushNotification(
   if (!isPushServerConfigured()) {
     return { ok: false, error: "Push notifications aren't configured on the server yet." };
   }
-  if (!isValidPushEndpoint(endpoint)) {
+  if (!isKnownPushService(endpoint)) {
     return { ok: false, error: "Invalid push subscription." };
   }
 
