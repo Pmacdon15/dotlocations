@@ -1,3 +1,4 @@
+import { isAccountWideError } from "@/lib/ingest/account-error";
 import type { Place } from "@/lib/ingest/geocode";
 import type { SocialPost } from "@/lib/ingest/scrapecreators";
 import {
@@ -29,6 +30,12 @@ export async function pollSources(hour: number, halfPast = false) {
     } catch (err) {
       console.error(`[poll] ${source.id}: fetching posts failed`, err);
       summary.fetch_failed = (summary.fetch_failed ?? 0) + 1;
+      // Out of credits or a rejected key fails every source the same way, and
+      // it has already gone to Sentry: stop here instead of trying the rest.
+      if (isAccountWideError(err)) {
+        summary.account_error = 1;
+        break;
+      }
     }
     if (batch.baselined) summary.baselined = (summary.baselined ?? 0) + batch.baselined;
     if (batch.stale) summary.stale = (summary.stale ?? 0) + batch.stale;

@@ -169,7 +169,9 @@ every 4 h for TikTok); the night polls read every enabled source. Posts are dedu
 so nothing is parsed twice. Facebook's logged-out view sometimes serves a days-old copy of a group (ScrapeCreators can't prevent it): when
 nothing in it is as new as the newest post already saved, it is asked for again up to 3 times (after 3, 8 and 15 seconds) and the
 newest read is used. Sentry hears about it only once a source has come back old for 3 hours and at least 4 polls in a row
-(tracked in `feed_staleness`). A post missed by earlier polls is still used: within 12 hours it goes on
+(tracked in `feed_staleness`). If ScrapeCreators refuses the account (401 key rejected, 402 out of credits, 403 access denied), the
+fetch step fails at once with no retries and the error goes to Sentry, grouped by status and day, so the Sentry poll opens one issue; a 401 or 402
+also ends that poll, since every other source would fail the same way. A post missed by earlier polls is still used: within 12 hours it goes on
 the map, and later the same Alberta day it is added to History without an alert. Whenever a scan pins a sighting or detects an open weigh scale (or a visitor
 submits one manually), everyone with an enabled push subscription whose radius covers that location receives
 a Web Push alert (deduped via `push_deliveries`).
