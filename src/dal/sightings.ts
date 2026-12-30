@@ -1,6 +1,8 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { getImagesForSightings } from "@/dal/sighting-images";
 import { sql } from "@/lib/db";
+import type { SightingImage } from "@/lib/images";
 import { type SourceLink, sourceLinkFor } from "@/lib/ingest/sources";
 
 export type Sighting = {
@@ -21,6 +23,8 @@ export type Sighting = {
    * the post can't be linked. Null for sightings that only came from the site.
    */
   sourceLink: SourceLink | null;
+  /** Photo links from the posts behind it (see src/lib/images.ts); filter with visibleImages before showing. */
+  images: SightingImage[];
 };
 
 type Row = {
@@ -77,6 +81,7 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
     limit 500
   `) as Row[];
 
+  const images = await getImagesForSightings(rows.map((r) => r.id));
   return rows.map((r) => ({
     id: r.id,
     lat: Number(r.lat),
@@ -90,5 +95,6 @@ export async function getVisibleSightings(): Promise<Sighting[]> {
     confirmationCount: Number(r.confirmation_count),
     notThereVotes: Number(r.not_there_votes ?? 0),
     sourceLink: sourceLinkFor(r.post_source_id, r.post_id, r.post_url),
+    images: images.get(r.id) ?? [],
   }));
 }

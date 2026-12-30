@@ -39,10 +39,30 @@ CREATE TABLE ingested_posts (
   parsed jsonb,
   sighting_id uuid REFERENCES sightings(id) ON DELETE SET NULL,
   post_url text,       -- link to the original social post
+  comment_count integer,           -- comments on the post when last read (Facebook)
+  comments_seen integer,           -- comment_count at the last comments read
+  comment_checks smallint NOT NULL DEFAULT 0,
+  comments_checked_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (source_id, post_id)
 );
 CREATE INDEX ingested_posts_posted_at_idx ON ingested_posts (posted_at);
+
+-- Links to the photos in a post and its comments (no files are stored).
+CREATE TABLE post_images (
+  source_id text NOT NULL,
+  post_id text NOT NULL,
+  image_key text NOT NULL,     -- the photo's file name: the same for every size and re-signed link
+  url text NOT NULL,           -- the newest link to it
+  expires_at timestamptz,      -- when that link stops working, read from the link; null if it doesn't say
+  from_comment boolean NOT NULL DEFAULT false,
+  scene boolean,               -- Claude: a photo of the roadside scene? null until judged
+  position smallint NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (source_id, post_id, image_key),
+  FOREIGN KEY (source_id, post_id) REFERENCES ingested_posts (source_id, post_id) ON DELETE CASCADE
+);
 
 -- A source that keeps coming back as an old copy; Sentry hears about it only
 -- after hours (src/lib/ingest/stale-feed.ts). A current read deletes the row.

@@ -1,6 +1,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { SCALES_TAG } from "@/dal/scales";
+import { getImagesForSightings } from "@/dal/sighting-images";
 import { SIGHTINGS_TAG } from "@/dal/sightings";
 import { sql } from "@/lib/db";
 import {
@@ -123,6 +124,7 @@ export async function getHistoricalSightings(fromIso: string, toIso: string): Pr
     order by m.last_confirmed_at desc
   `) as HistoryRow[];
 
+  const images = await getImagesForSightings(rows.map((r) => r.id));
   return rows.map((r) => {
     const firstReportedAt = new Date(r.first_reported_at).toISOString();
     const lastConfirmedAt = new Date(r.last_confirmed_at).toISOString();
@@ -145,6 +147,7 @@ export async function getHistoricalSightings(fromIso: string, toIso: string): Pr
       confirmations,
       notThereEvents,
       sourceLink: sourceLinkFor(r.post_source_id, r.post_id, r.post_url),
+      images: images.get(r.id) ?? [],
     };
   });
 }

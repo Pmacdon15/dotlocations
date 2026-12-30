@@ -19,7 +19,8 @@ export async function pollSources(hour: number) {
   "use workflow";
 
   const summary: Record<string, number> = {};
-  for (const source of SOURCES.filter((s) => shouldPollSource(s, hour))) {
+  const polled = SOURCES.filter((s) => shouldPollSource(s, hour));
+  for (const source of polled) {
     // A failing source or post (after its step retries) is logged and
     // skipped, so it can't end the run. Unrecorded posts are tried again
     // on the next poll.
@@ -50,7 +51,52 @@ export async function pollSources(hour: number) {
       }
     }
   }
+
+  // Photos people add in the comments of posts now on the map.
+  const facebookSources = polled.filter((s) => s.platform === "facebook").map((s) => s.id);
+  if (!summary.account_error && facebookSources.length) {
+    try {
+      const { read, photos } = await readCommentPhotos(facebookSources);
+      if (read) summary.comments_read = read;
+      if (photos) summary.comment_photos = photos;
+    } catch (err) {
+      console.error("[poll] reading comment photos failed", err);
+      summary.comments_failed = 1;
+    }
+  }
   return summary;
+}
+
+/**
+ * Reads the comments of pinned Facebook posts that are due (see
+ * dueCommentChecks: a few times while the sighting is on the map, and only
+ * when new comments came in) and saves the photos in them. One credit per post.
+ */
+async function readCommentPhotos(sourceIds: string[]): Promise<{ read: number; photos: number }> {
+  "use step";
+  const { fetchFacebookCommentImages } = await import("@/lib/ingest/scrapecreators");
+  const { isAccountWideError } = await import("@/lib/ingest/account-error");
+  const { dueCommentChecks, judgePostImages, recordCommentCheck, savePostImages } = await import("@/lib/post-images");
+
+  let read = 0;
+  let photos = 0;
+  for (const due of await dueCommentChecks(sourceIds)) {
+    try {
+      const { images, comments } = await fetchFacebookCommentImages(due.post_url);
+      read++;
+      await recordCommentCheck(due.source_id, due.post_id, comments);
+      if (images.length) {
+        photos += await savePostImages(due.source_id, due.post_id, images);
+        await judgePostImages(due.source_id, due.post_id);
+      }
+    } catch (err) {
+      if (isAccountWideError(err)) throw err;
+      console.warn(`[poll] ${due.source_id}: reading comments of post ${due.post_id} failed`, err);
+      // Count it as a read, so a post that always fails can't use credits on every poll.
+      await recordCommentCheck(due.source_id, due.post_id, 0).catch(() => {});
+    }
+  }
+  return { read, photos };
 }
 
 type FetchBatch = {
@@ -105,6 +151,16 @@ async function fetchUnseenPosts(source: Source): Promise<FetchBatch> {
     `) as { post_id: string }[];
     const seenIds = new Set(seen.map((r) => r.post_id));
     unseen = posts.filter((p) => !seenIds.has(p.id));
+    // Free with this read: how many comments the posts already on the map have now.
+    const counts = posts
+      .filter((p) => seenIds.has(p.id) && p.commentCount !== undefined)
+      .map((p) => ({ postId: p.id, commentCount: p.commentCount as number }));
+    if (counts.length) {
+      const { updateCommentCounts } = await import("@/lib/post-images");
+      await updateCommentCounts(source.id, counts).catch((err) =>
+        console.warn(`[poll] ${source.id}: saving comment counts failed`, err),
+      );
+    }
   }
 
   // Record stale and prefiltered posts inside this fetch step so noisy feeds
@@ -289,5 +345,24 @@ async function processPost(source: Source, post: SocialPost): Promise<Outcome> {
       source: source.platform,
     }).catch((err) => console.warn(`[poll] ${sourceId}: sighting push failed for ${sightingId}`, err));
   }
-  return save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
+  const outcome = await save("pinned", { ...parsed, placed_at: place.displayName }, sightingId);
+  await savePinnedPostPhotos(sourceId, post);
+  return outcome;
+}
+
+/** Saves a pinned post's photos and how many comments it has; never throws, the pin is what matters. */
+async function savePinnedPostPhotos(sourceId: string, post: SocialPost): Promise<void> {
+  try {
+    const { sql } = await import("@/lib/db");
+    const { judgePostImages, savePostImages } = await import("@/lib/post-images");
+    if (post.commentCount !== undefined) {
+      await sql()`
+        update ingested_posts set comment_count = ${post.commentCount}
+        where source_id = ${sourceId} and post_id = ${post.id}
+      `;
+    }
+    if (await savePostImages(sourceId, post.id, post.images ?? [])) await judgePostImages(sourceId, post.id);
+  } catch (err) {
+    console.warn(`[poll] ${sourceId}: saving photos for post ${post.id} failed`, err);
+  }
 }
