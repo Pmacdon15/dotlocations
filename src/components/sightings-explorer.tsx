@@ -28,6 +28,7 @@ import { MonitoredSources } from "./monitored-sources";
 import { type AlertPresetRequest, PushAlertsControl } from "./push-alerts-dialog";
 import { buildScaleViews, type ScaleView } from "./scale-details";
 import { ScalesPanel } from "./scales-panel";
+import { SightingPhotos } from "./sighting-photos";
 import type { AlertZone } from "./sightings-map";
 import { useNow } from "./use-now";
 import { useShowAlertArea } from "./use-show-alert-area";
@@ -559,6 +560,7 @@ export function SightingsExplorer({
                           : `From the ${s.sourceLink.platformLabel} group`}
                     </a>
                   ) : null}
+                  <SightingPhotos images={s.images} className="mt-2" />
                 </div>
               </div>
               <div className="mt-3 flex gap-2">

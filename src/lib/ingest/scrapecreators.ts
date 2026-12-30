@@ -1,6 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { isAccountErrorStatus, ScrapeCreatorsAccountError } from "@/lib/ingest/account-error";
+import { type ExtractedImage, extractImages, mergeImages } from "@/lib/ingest/extract-images";
 import type {
   BlueskySearchSource,
   InstagramHashtagSource,
@@ -19,6 +20,10 @@ export type SocialPost = {
   /** When it was posted, as an ISO string; null when the API didn't say. */
   postedAt: string | null;
   permalink: string | null;
+  /** Photo links in the post (and any comments that came with it); left out when there are none. */
+  images?: ExtractedImage[];
+  /** How many comments the post had when read (Facebook only), to know when to look for comment photos. */
+  commentCount?: number;
 };
 
 /** Backwards-compatible alias for Facebook group posts. */
@@ -30,6 +35,8 @@ type FacebookApiPost = {
   publishTime?: number | null;
   permalink?: string | null;
   url?: string | null;
+  commentCount?: number | null;
+  topComments?: unknown[] | null;
 };
 
 type FacebookApiResponse = { success?: boolean; posts?: FacebookApiPost[] | null; cursor?: string | null };
@@ -152,6 +159,8 @@ type TikTokAweme = {
   share_url?: string | null;
   url?: string | null;
   author?: { unique_id?: string | null } | null;
+  video?: { cover?: unknown } | null;
+  image_post_info?: { images?: unknown[] | null } | null;
 };
 
 type TikTokSearchResponse = {
@@ -170,6 +179,7 @@ const ENDPOINTS = {
   threadsSearch: `${API_BASE}/v1/threads/search`,
   googleSearch: `${API_BASE}/v1/google/search`,
   tiktokSearchKeyword: `${API_BASE}/v1/tiktok/search/keyword`,
+  facebookPostComments: `${API_BASE}/v1/facebook/post/comments`,
 } as const;
 
 /** Stops a bad cursor from paging forever; each page costs a credit. */
@@ -516,13 +526,55 @@ export async function fetchTikTokSearchPosts(
   return posts.slice(0, maxPosts);
 }
 
+type FacebookCommentsResponse = {
+  success?: boolean;
+  comments?: Array<{ attachments?: unknown[] | null } & Record<string, unknown>> | null;
+};
+
+/**
+ * Reads the first page of comments on a Facebook post (1 credit) and returns
+ * the photos people attached to them. ScrapeCreators says comments carry
+ * "media attachments when available" without documenting their shape, so
+ * the attachments are walked for photo links, and an attachment with none
+ * is logged with its keys so the shape can be checked.
+ */
+export async function fetchFacebookCommentImages(
+  postUrl: string,
+): Promise<{ images: ExtractedImage[]; comments: number }> {
+  const apiKey = requireApiKey();
+  const body = await requestJson<FacebookCommentsResponse>(
+    ENDPOINTS.facebookPostComments,
+    new URLSearchParams({ url: postUrl }),
+    apiKey,
+  );
+  const comments = body.comments ?? [];
+  const images: ExtractedImage[][] = [];
+  for (const comment of comments) {
+    const attachments = comment.attachments ?? [];
+    if (!attachments.length) continue;
+    const found = extractImages(attachments, "facebook", true);
+    if (!found.length) {
+      const first = attachments[0];
+      const keys = first && typeof first === "object" ? Object.keys(first).join(",") : typeof first;
+      console.info(`[photos] comment attachment with no photo link (keys: ${keys})`);
+    }
+    images.push(found);
+  }
+  return { images: mergeImages(...images), comments: comments.length };
+}
+
 export function toGroupPost(p: FacebookApiPost): GroupPost | null {
   if (p.id == null || p.id === "") return null;
+  const { topComments, ...rest } = p;
+  const images = mergeImages(extractImages(rest, "facebook"), extractImages(topComments, "facebook", true));
+  const commentCount = typeof p.commentCount === "number" && p.commentCount >= 0 ? p.commentCount : undefined;
   return {
     id: String(p.id),
     text: p.text?.trim() || null,
     postedAt: parseTimestamp(p.publishTime),
     permalink: p.permalink ?? p.url ?? null,
+    images: images.length ? images : undefined,
+    commentCount,
   };
 }
 
@@ -535,6 +587,7 @@ export function toRedditPost(p: RedditApiPost): SocialPost | null {
     text,
     postedAt: parseTimestamp(p.created_at_iso ?? p.created_at ?? p.created_utc),
     permalink: normalizeRedditPermalink(p.permalink) ?? p.url ?? null,
+    images: imagesOrUndefined(p, "reddit"),
   };
 }
 
@@ -546,6 +599,7 @@ export function toRedditComment(c: RedditApiComment): SocialPost | null {
     text,
     postedAt: parseTimestamp(c.created_at_iso ?? c.created_at ?? c.created_utc),
     permalink: normalizeRedditPermalink(c.permalink) ?? c.url ?? null,
+    images: imagesOrUndefined(c, "reddit"),
   };
 }
 
@@ -560,6 +614,7 @@ export function toTwitterPost(p: TwitterApiPost): SocialPost | null {
     text,
     postedAt: parseTimestamp(p.legacy?.created_at ?? p.created_at),
     permalink,
+    images: imagesOrUndefined(p, "x"),
   };
 }
 
@@ -573,6 +628,7 @@ export function toInstagramPost(p: InstagramApiPost): SocialPost | null {
     text: rawCaption?.trim() || null,
     postedAt: parseTimestamp(p.taken_at ?? p.taken_at_timestamp ?? p.timestamp ?? p.created_at),
     permalink: p.url ?? (shortcode ? `https://www.instagram.com/p/${shortcode}/` : null),
+    images: imagesOrUndefined(p, "instagram"),
   };
 }
 
@@ -592,6 +648,7 @@ export function toThreadsPost(p: ThreadsApiPost): SocialPost | null {
     text,
     postedAt: parseTimestamp(p.taken_at ?? p.created_at),
     permalink,
+    images: imagesOrUndefined(p, "threads"),
   };
 }
 
@@ -630,6 +687,8 @@ export function toTikTokPost(info: TikTokAweme): SocialPost | null {
     text: info.desc?.trim() || null,
     postedAt: parseTimestamp(info.create_time),
     permalink,
+    // One still per video (the cover), plus the pictures of a photo post.
+    images: imagesOrUndefined({ cover: info.video?.cover, photos: info.image_post_info?.images }, "tiktok"),
   };
 }
 
@@ -665,6 +724,11 @@ export function safePostUrl(raw: string | null | undefined, platform: SourcePlat
 /** Backwards-compatible Facebook-only URL validator. */
 export function safeFacebookUrl(raw: string | null | undefined): string | null {
   return safePostUrl(raw, "facebook");
+}
+
+function imagesOrUndefined(raw: unknown, platform: SourcePlatform): ExtractedImage[] | undefined {
+  const images = extractImages(raw, platform);
+  return images.length ? images : undefined;
 }
 
 function normalizeRedditPermalink(permalink: string | null | undefined): string | null {

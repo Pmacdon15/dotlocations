@@ -1,5 +1,6 @@
 import type { Sighting } from "@/dal/sightings";
 import { distanceMeters } from "@/lib/geo";
+import type { SightingImage } from "@/lib/images";
 import type { SourceLink } from "@/lib/ingest/sources";
 import { type SightingState, sightingState } from "@/lib/lifecycle";
 
@@ -35,6 +36,8 @@ export type HistoricalSighting = {
   /** Sorted ascending ISO timestamps of unique "Not there" votes (deduped per confirmation). */
   notThereEvents: string[];
   sourceLink: SourceLink | null;
+  /** Photo links from the posts behind it; old ones are hidden once their links expire. */
+  images?: SightingImage[];
 };
 
 export type HistoryBounds = {
@@ -181,6 +184,7 @@ export function sightingsAtTime(history: readonly HistoricalSighting[], atMs: nu
       confirmationCount,
       notThereVotes,
       sourceLink: item.sourceLink,
+      images: item.images ?? [],
       state,
     });
   }

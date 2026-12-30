@@ -37,6 +37,7 @@ import {
   ScaleUsualHours,
   type ScaleView,
 } from "./scale-details";
+import { SightingPhotos } from "./sighting-photos";
 import type { Draft, FocusSpot, Moving, Selection } from "./sightings-explorer";
 
 /** Markers added to the map per frame while it fills in. */
@@ -675,6 +676,7 @@ export default function SightingsMap({
                       {open.lowConfidence ? " · location approximate" : ""}
                       {open.notThereVotes ? ` · ${notThereText(open.notThereVotes)}` : ""}
                     </p>
+                    <SightingPhotos images={open.images} size="sm" className="pt-1" />
                     <p className="flex flex-wrap gap-3 pt-1">
                       <a
                         className="text-blue-700 underline"
