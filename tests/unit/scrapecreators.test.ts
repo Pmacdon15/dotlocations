@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const recordFeedCheck = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ingest/stale-feed", () => ({ recordFeedCheck }));
+const sentry = vi.hoisted(() => ({ captureException: vi.fn(), flush: vi.fn(async () => true) }));
+vi.mock("@sentry/nextjs", () => sentry);
+
+import { ScrapeCreatorsAccountError } from "@/lib/ingest/account-error";
 
 import {
   extractGoogleSnippetDate,
@@ -247,8 +251,54 @@ describe("ScrapeCreators HTTP fetchers", () => {
   });
 
   it("throws with the status and body on an API error", async () => {
-    fetchMock.mockResolvedValueOnce(new Response("out of credits", { status: 402 }));
-    await expect(fetchGroupPosts(GROUP)).rejects.toThrow("ScrapeCreators 402: out of credits");
+    fetchMock.mockResolvedValueOnce(new Response("busy", { status: 500 }));
+    await expect(fetchGroupPosts(GROUP)).rejects.toThrow("ScrapeCreators 500: busy");
+    expect(sentry.captureException).not.toHaveBeenCalled();
+  });
+
+  describe("account errors", () => {
+    afterEach(() => {
+      sentry.captureException.mockReset();
+      sentry.flush.mockClear();
+    });
+
+    it("fails without retrying and tells Sentry when the account is out of credits", async () => {
+      fetchMock.mockResolvedValueOnce(new Response('{"error":"out of credits"}', { status: 402 }));
+      const err = await fetchGroupPosts(GROUP).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ScrapeCreatorsAccountError);
+      expect(err).toMatchObject({ message: "ScrapeCreators out of credits (402)", status: 402, fatal: true });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(sentry.captureException).toHaveBeenCalledTimes(1);
+      const [reported, context] = sentry.captureException.mock.calls[0] as unknown as [
+        unknown,
+        { fingerprint: string[]; tags: Record<string, string>; extra: Record<string, string> },
+      ];
+      expect(reported).toBe(err);
+      expect(context.fingerprint.slice(0, 2)).toEqual(["scrapecreators-account", "402"]);
+      expect(context.fingerprint[2]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(context.tags).toEqual({ scrapecreators_status: "402" });
+      expect(context.extra).toEqual({ endpoint: "/v1/facebook/group/posts", response: '{"error":"out of credits"}' });
+      expect(sentry.flush).toHaveBeenCalled();
+    });
+
+    it("treats a rejected key and access denied the same way", async () => {
+      fetchMock.mockResolvedValueOnce(new Response("bad key", { status: 401 }));
+      await expect(fetchGroupPosts(GROUP)).rejects.toThrow("ScrapeCreators API key rejected (401)");
+      fetchMock.mockResolvedValueOnce(new Response("nope", { status: 403 }));
+      await expect(fetchGroupPosts(GROUP)).rejects.toThrow("ScrapeCreators access denied (403)");
+      expect(sentry.captureException).toHaveBeenCalledTimes(2);
+    });
+
+    it("still throws the account error when Sentry fails", async () => {
+      sentry.captureException.mockImplementationOnce(() => {
+        throw new Error("sentry down");
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      fetchMock.mockResolvedValueOnce(new Response("out of credits", { status: 402 }));
+      await expect(fetchGroupPosts(GROUP)).rejects.toBeInstanceOf(ScrapeCreatorsAccountError);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
   });
 
   it("throws without an API key", async () => {

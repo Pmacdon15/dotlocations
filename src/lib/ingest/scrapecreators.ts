@@ -1,4 +1,6 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
+import { isAccountErrorStatus, ScrapeCreatorsAccountError } from "@/lib/ingest/account-error";
 import type {
   BlueskySearchSource,
   InstagramHashtagSource,
@@ -183,8 +185,37 @@ function requireApiKey(): string {
 
 async function requestJson<T>(endpoint: string, params: URLSearchParams, apiKey: string): Promise<T> {
   const res = await fetch(`${endpoint}?${params}`, { headers: { "x-api-key": apiKey } });
-  if (!res.ok) throw new Error(`ScrapeCreators ${res.status}: ${(await res.text()).slice(0, 500)}`);
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 500);
+    if (isAccountErrorStatus(res.status)) {
+      const err = new ScrapeCreatorsAccountError(res.status);
+      await reportAccountError(err, endpoint, body);
+      throw err;
+    }
+    throw new Error(`ScrapeCreators ${res.status}: ${body}`);
+  }
   return (await res.json()) as T;
+}
+
+/**
+ * Tells Sentry that ScrapeCreators refused the account (out of credits, bad
+ * key, access denied). Grouped per status and UTC day, so a day of failed
+ * polls is one Sentry issue (and the Sentry poll opens one GitHub issue), and
+ * an outage on a later day opens a new one. Never throws.
+ */
+async function reportAccountError(err: ScrapeCreatorsAccountError, endpoint: string, body: string): Promise<void> {
+  try {
+    Sentry.captureException(err, {
+      level: "error",
+      fingerprint: ["scrapecreators-account", String(err.status), new Date().toISOString().slice(0, 10)],
+      tags: { scrapecreators_status: String(err.status) },
+      extra: { endpoint: new URL(endpoint).pathname, response: body },
+    });
+    // A serverless function can stop as soon as the step ends: send it first.
+    await Sentry.flush(2000);
+  } catch (reportErr) {
+    console.warn("[poll] reporting the ScrapeCreators account error to Sentry failed", reportErr);
+  }
 }
 
 /**
