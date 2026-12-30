@@ -12,6 +12,7 @@ import {
   upsertPushSubscription,
 } from "@/lib/push";
 import {
+  isKnownPushService,
   isValidPushEndpoint,
   MAX_PUSH_RADIUS_KM,
   MIN_PUSH_RADIUS_KM,
@@ -51,7 +52,7 @@ export async function savePushSubscription(
       return { ok: false, error: "Those alert settings didn't look right." };
     }
     const data = parsed.data;
-    if (!isValidPushEndpoint(data.endpoint)) {
+    if (!isKnownPushService(data.endpoint)) {
       return { ok: false, error: "Unsupported browser push endpoint." };
     }
     if (!isInAlberta(data.lat, data.lng)) {
@@ -113,7 +114,7 @@ export async function removePushSubscription(endpoint: string): Promise<PushActi
 export async function sendTestPush(endpoint: string): Promise<PushActionResult> {
   try {
     const parsed = endpointSchema.safeParse(endpoint);
-    if (!parsed.success || !isValidPushEndpoint(parsed.data)) {
+    if (!parsed.success || !isKnownPushService(parsed.data)) {
       return { ok: false, error: "Unknown push subscription." };
     }
     const res = await sendTestPushNotification(parsed.data);

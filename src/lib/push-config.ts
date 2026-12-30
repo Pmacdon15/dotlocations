@@ -78,6 +78,30 @@ export function isValidPushEndpoint(endpoint: string): boolean {
   return !PRIVATE_HOST_PATTERNS.some((re) => re.test(parsed.hostname));
 }
 
+/**
+ * The browser push services alerts are sent through: FCM (Chrome, Android,
+ * Opera, Samsung Internet, Brave), Mozilla's (Firefox), Apple's (Safari) and
+ * WNS (Edge on Windows). Each matches itself and its subdomains.
+ */
+const PUSH_SERVICE_DOMAINS = [
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "push.services.mozilla.com",
+  "push.apple.com",
+  "notify.windows.com",
+] as const;
+
+/**
+ * True for a valid endpoint on a known browser push service. New subscriptions
+ * and every send require it, so the server only ever sends to those services,
+ * never to another host someone saved as an endpoint.
+ */
+export function isKnownPushService(endpoint: string): boolean {
+  if (!isValidPushEndpoint(endpoint)) return false;
+  const host = new URL(endpoint).hostname.toLowerCase();
+  return PUSH_SERVICE_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
 export function clampPushRadiusKm(radiusKm: number): number {
   if (!Number.isFinite(radiusKm)) return DEFAULT_PUSH_RADIUS_KM;
   return Math.min(MAX_PUSH_RADIUS_KM, Math.max(MIN_PUSH_RADIUS_KM, Math.round(radiusKm)));
